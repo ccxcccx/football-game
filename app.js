@@ -106,7 +106,8 @@
   var running = false;       // 计时中
   var ended = false;
   var flying = false;
-  var ballFree = false;   // 判定后：球被扑出 / 撞网后继续飞
+  var ballFree = false;
+  var lastOutcome = '';   // 判定后：球被扑出 / 撞网后继续飞
   var keeperX = 0;
   var dive = 0;
   var bestScore = 0;
@@ -1547,8 +1548,8 @@
 
   function sampleDive(p) {
     var last = DIVE_KEYS.length - 1;
-    if (p <= 0) return DIVE_KEYS[0];
-    if (p >= 1) return DIVE_KEYS[last];
+    if (p <= 0) return cloneKey(DIVE_KEYS[0]);
+    if (p >= 1) return cloneKey(DIVE_KEYS[last]);
     for (var i = 0; i < last; i += 1) {
       var a = DIVE_KEYS[i];
       var b = DIVE_KEYS[i + 1];
@@ -1562,10 +1563,18 @@
         return out;
       }
     }
-    return DIVE_KEYS[last];
+    return cloneKey(DIVE_KEYS[last]);
   }
 
-  var keeperAnim = { shotT: 0, p: 0, hold: 0, dir: 0, dust: false };
+  function cloneKey(k) {
+    var o = {};
+    for (var key in k) {
+      if (Object.prototype.hasOwnProperty.call(k, key) && key !== 'p') o[key] = k[key];
+    }
+    return o;
+  }
+
+  var keeperAnim = { shotT: 0, p: 0, hold: 0, dir: 0, dust: false, aimX: 0, aimY: 1.1, hi: 0, live: false };
   var keeperFreeze = false;   // 调试用：把扑救进度钉在某个值上逐帧查看
 
   function updateKeeper(dt, now) {
@@ -1581,10 +1590,15 @@
       keeperAnim.hold = 0.18;
       if (dive !== 0) keeperAnim.dir = dive;
       // 先愣 0.1 秒再爆发式蹬地横移，比匀速平移像人
-      var react = Math.max(0, Math.min(1, (keeperAnim.shotT - 0.08) / 0.16));
-      keeperX += dive * dt * lvMeta.dive * react * 1.35;
+      var react = Math.max(0, Math.min(1, (keeperAnim.shotT - 0.07) / 0.15));
+      var toward = keeperAnim.aimX - keeperX;
+      var spd = lvMeta.dive * react * (keeperAnim.live ? 0.92 : 0.7);
+      if (Math.abs(toward) > 0.015) {
+        var stepX = Math.min(Math.abs(toward), spd * dt);
+        keeperX += (toward > 0 ? 1 : -1) * stepX;
+      }
       // 落地后顺势滑一小段
-      if (keeperAnim.p > 0.86) keeperX += dive * dt * 1.1;
+      if (keeperAnim.p > 0.86) keeperX += dive * dt * 0.9;
     } else {
       keeperAnim.shotT = 0;
       keeperX = lvMeta.keeperAmp * Math.sin(t * lvMeta.keeperSpeed);
@@ -1596,6 +1610,21 @@
 
     var p = keeperAnim.p;
     var kf = sampleDive(p);
+
+    // 按来球高度微调：高球手臂抬更高、跳得更高；低球更贴地
+    if (p > 0.02) {
+      var hi = keeperAnim.hi;
+      var lift = Math.min(1, p * 3);
+      kf.lead += hi * 0.7 * lift;
+      kf.trail += hi * 0.6 * lift;
+      kf.roll -= hi * 0.18 * lift;
+      kf.hipsY += hi * 0.32 * lift;
+      kf.head += hi * 0.08 * lift;
+      var lo = Math.max(0, 1 - hi * 1.6);
+      kf.hipsY -= lo * 0.1 * lift;
+      kf.lead -= lo * 0.16 * lift;
+      kf.trail -= lo * 0.12 * lift;
+    }
 
     // 落地扬尘：每次扑救只放一次
     if (p > 0.9 && !keeperAnim.dust) {
@@ -2016,10 +2045,27 @@
     if (elapsed >= GAME_SECONDS) return;
     if (!running) { running = true; clockStart = null; }
     shots += 1;
-    dive = dx > 0.02 ? 1 : (dx < -0.02 ? -1 : 0);
     ballVel.set(dx * 9.6, 2.9 + Math.min(dy, 0.85) * 5.4, -12.4);
     flying = true;
     keeperAnim.shotT = 0;
+
+    // 预判球到门线的落点，守门员朝这个点扑（不是只朝球的方向扑）
+    var tg = (GOAL_Z + BALL_R - ball.position.z) / ballVel.z;
+    var predX = ball.position.x + ballVel.x * tg;
+    var predY = ball.position.y + ballVel.y * tg - 0.5 * 9.8 * tg * tg;
+    var onTarget = Math.abs(predX) < POST_X + 0.25 && predY > 0.15 && predY < BAR_Y + 0.2;
+    var err = (Math.random() - 0.5) * 1.6;           // 读球误差，别像开了挂
+    if (onTarget) {
+      keeperAnim.aimX = Math.max(-2.02, Math.min(2.02, predX + err));
+      keeperAnim.aimY = Math.max(0.35, Math.min(2.3, predY));
+    } else {
+      // 明显打飞/打偏的球，只做象征性小步，不做整套鱼跃
+      keeperAnim.aimX = Math.max(-2.02, Math.min(2.02, predX * 0.3));
+      keeperAnim.aimY = Math.max(0.35, Math.min(2.3, predY));
+    }
+    keeperAnim.live = onTarget;
+    keeperAnim.hi = Math.max(0, Math.min(1, (keeperAnim.aimY - 0.8) / 1.15));
+    dive = keeperAnim.aimX > keeperX + 0.12 ? 1 : (keeperAnim.aimX < keeperX - 0.12 ? -1 : 0);
     playSfx('hit', 700);
     shortFeedback('light');
   }
@@ -2204,12 +2250,27 @@
         var bx = ball.position.x;
         var by = ball.position.y;
         var inGoal = Math.abs(bx) <= POST_X - 0.05 && by <= BAR_Y - 0.05 && by >= 0;
-        var saved = Math.abs(bx - keeperX) < lvMeta.saveW && by < 2.12;
+        var saved = Math.abs(bx - keeperX) < lvMeta.saveW * 0.72 && by < 2.15;
+        // 手套够到也算扑出：用真实手骨位置判定，扑救才像真的
+        if (!saved && glbKeeper.ready && keeperAnim.live) {
+          var hpv = new THREE.Vector3();
+          var names = ['LeftHand', 'RightHand'];
+          for (var hi2 = 0; hi2 < names.length; hi2 += 1) {
+            var hb = glbKeeper.bones[names[hi2]];
+            if (!hb) continue;
+            hb.getWorldPosition(hpv);
+            var hdx = hpv.x - bx;
+            var hdy = hpv.y - by;
+            if (Math.sqrt(hdx * hdx + hdy * hdy) < 0.22) { saved = true; break; }
+          }
+        }
         if (inGoal && !saved) {
+          lastOutcome = 'goal';
           scoreGoal(bx, by);
           // 进球：撞网后减速下坠
           ballVel.set(ballVel.x * 0.3, ballVel.y * 0.15, -3.4);
         } else {
+          lastOutcome = saved ? 'save' : (inGoal ? 'save' : 'out');
           missShot(saved || inGoal);
           if (saved) {
             // 被扑出：手掌把球弹出，往侧前方飞走
@@ -2316,7 +2377,7 @@
         score: score, shots: shots, goals: goals, combo: combo, maxCombo: maxCombo,
         elapsed: Math.round(elapsed * 10) / 10, running: running, ended: ended,
         flying: flying, keeperX: Math.round(keeperX * 100) / 100, best: bestScore,
-        overlay: overlayOpen, panel: lastPanelMode,
+        overlay: overlayOpen, panel: lastPanelMode, outcome: lastOutcome,
         keeperP: Math.round(keeperAnim.p * 100) / 100, keeperShotT: Math.round(keeperAnim.shotT * 100) / 100,
         cleared: progress.cleared, total: totalPoints(),
         ball: [Math.round(ball.position.x * 100) / 100, Math.round(ball.position.y * 100) / 100, Math.round(ball.position.z * 100) / 100]
