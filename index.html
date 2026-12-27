@@ -25,7 +25,7 @@
       radial-gradient(120% 60% at 50% 0%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 62%),
       linear-gradient(180deg, #cbe4fb 0%, #e4f2ff 42%, #f4faff 100%);
   }
-  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; will-change: transform; transform: translateZ(0); }
 
   /* ---------- 顶部数据 ---------- */
   .hud-top {
@@ -36,10 +36,9 @@
     flex: 1;
     padding: 7px 6px 8px;
     border-radius: 16px;
-    background: rgba(255, 255, 255, 0.88);
+    background: rgba(255, 255, 255, 0.94);
     box-shadow: 0 6px 18px rgba(58, 96, 150, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
     text-align: center;
-    backdrop-filter: blur(6px);
   }
   .panel .label { font-size: 12px; color: #6f86a6; font-weight: 600; }
   .panel .value { font-size: 24px; font-weight: 800; line-height: 1.15; color: #22314d; }
@@ -139,7 +138,6 @@
     display: flex; align-items: center; justify-content: center;
     padding: 18px;
     background: rgba(28, 56, 96, 0.26);
-    backdrop-filter: blur(2px);
   }
   .diff.is-hidden { display: none; }
   .diff-card {
@@ -464,7 +462,6 @@
 </main>
 <script defer src="./three.min.js"></script>
 <script defer src="./gltfloader.js"></script>
-<script defer src="./assets/keeper-model.js"></script>
 <script defer src="./app.js"></script>
 </body>
 </html>

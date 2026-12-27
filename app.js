@@ -761,9 +761,37 @@
 
   /* -------------------------- Three 场景 -------------------------- */
   var scene = new THREE.Scene();
+  // 天空：把原来的 CSS 渐变画进 canvas 当 scene.background，画布就能不透明
+  (function buildSkyBackground() {
+    var cv = document.createElement('canvas');
+    cv.width = 32; cv.height = 512;
+    var g = cv.getContext('2d');
+    var lg = g.createLinearGradient(0, 0, 0, 512);
+    lg.addColorStop(0, '#cbe4fb');
+    lg.addColorStop(0.42, '#e4f2ff');
+    lg.addColorStop(1, '#f8fcff');
+    g.fillStyle = lg;
+    g.fillRect(0, 0, 32, 512);
+    var rg = g.createRadialGradient(16, 40, 2, 16, 40, 240);
+    rg.addColorStop(0, 'rgba(255,255,255,0.95)');
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = rg;
+    g.fillRect(0, 0, 32, 300);
+    var tex = new THREE.CanvasTexture(cv);
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearFilter;
+    scene.background = tex;
+  })();
   var camera = new THREE.PerspectiveCamera(52, wrap.clientWidth / wrap.clientHeight, 0.1, 120);
-  var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // 高分屏上 MSAA 没必要（DPR 本身就在抗锯齿），关掉省一半带宽；DPR 上限压到 1.75
+  var dpr0 = window.devicePixelRatio || 1;
+  // 不透明画布：省掉和页面背景逐帧混合，安卓上提升最明显
+  var renderer = new THREE.WebGLRenderer({
+    canvas: canvas, antialias: false, alpha: false,
+    powerPreference: 'high-performance', stencil: false, depth: true
+  });
+  renderer.shadowMap.enabled = false;   // 全场景没有实时阴影需求，省一遍 pass
+  renderer.setPixelRatio(Math.min(dpr0, 1.5));
   renderer.setSize(wrap.clientWidth, wrap.clientHeight, false);
 
   function layoutCamera() {
@@ -1419,13 +1447,13 @@
     kLegL = buildLeg(-1);
 
     keeper.position.set(0, 0, GOAL_Z + 0.5);
-    keeper.visible = false;   // 等外部模型加载；失败时再显示
+    keeper.visible = true;    // 先显示内置守门员，外部模型到了再替换（不阻塞首屏）
   })();
 
   /* ---- 外部守门员模型（Polyfork · Goalkeeper · CC BY 4.0）----
      加载成功就隐藏内置模型、由骨骼驱动；加载失败自动退回内置模型。 */
   var glbKeeper = { root: null, bones: {}, ready: false, hipY: 0.95 };
-  (function loadGlbKeeper() {
+  function loadGlbKeeper() {
     if (!THREE.GLTFLoader) { keeper.visible = true; return; }
     function b64ToBuffer(b64) {
       var bin = atob(String(b64).replace(/\s+/g, ''));
@@ -1474,7 +1502,20 @@
       glbKeeper.ready = true;
       keeper.visible = false;      // 内置模型只做兜底
     }, onError);
-  })();
+  }
+
+  // 外部模型 1.08MB base64，绝不能挡首屏：游戏先跑起来，空闲时再下载+换成 GLB 骨骼
+  var keeperModelRequested = false;
+  function requestKeeperModel() {
+    if (keeperModelRequested || window.KEEPER_GLB_B64) return;
+    keeperModelRequested = true;
+    var sc = document.createElement('script');
+    sc.src = './assets/keeper-model.js';
+    sc.async = true;
+    sc.onload = function () { try { loadGlbKeeper(); } catch (e) {} };
+    sc.onerror = function () { keeper.visible = true; };
+    document.body.appendChild(sc);
+  }
 
   var HALF_PI = Math.PI / 2;
 
@@ -1777,23 +1818,34 @@
     elScorePanel.classList.add('is-bump');
   }
 
+  var hudCache = { score: -1, best: -1, timer: -1, level: -1, goal: '', combo: -1 };
+  function setTxt(el, val, key) {
+    if (!el) return;
+    if (hudCache[key] === val) return;
+    hudCache[key] = val;
+    el.textContent = val;
+  }
+
   function updateHud() {
-    if (elScore) elScore.textContent = String(score);
-    if (elHigh) elHigh.textContent = String(bestScore);
-    if (elTimer) elTimer.textContent = String(Math.max(0, Math.ceil(GAME_SECONDS - elapsed)));
-    if (elLevelChip) elLevelChip.textContent = '第 ' + level + ' 关';
+    if (elScore) setTxt(elScore, String(score), 'score');
+    if (elHigh) setTxt(elHigh, String(bestScore), 'best');
+    if (elTimer) setTxt(elTimer, String(Math.max(0, Math.ceil(GAME_SECONDS - elapsed))), 'timer');
+    if (elLevelChip) setTxt(elLevelChip, '第 ' + level + ' 关', 'level');
     if (elGoalChip) {
       var left = Math.max(0, TARGET_SCORE - score);
-      elGoalChip.textContent = left > 0
-        ? '目标 ' + TARGET_SCORE + ' 分 · 还差 ' + left
-        : '目标 ' + TARGET_SCORE + ' 分 · 已达标';
+      setTxt(elGoalChip, left > 0 ? '目标 ' + TARGET_SCORE + ' 分 · 还差 ' + left
+                                  : '目标 ' + TARGET_SCORE + ' 分 · 已达标', 'goal');
     }
     if (elComboChip) {
       if (combo >= 2) {
         elComboChip.hidden = false;
-        elComboChip.textContent = '连进 ' + combo + (combo >= 3 ? ' · 每球 +50' : ' · 再进 1 球加成');
-        elComboChip.classList.toggle('is-hot', combo >= 3);
-      } else {
+        if (hudCache.combo !== combo) {
+          hudCache.combo = combo;
+          elComboChip.textContent = '连进 ' + combo + (combo >= 3 ? ' · 每球 +50' : ' · 再进 1 球加成');
+          elComboChip.classList.toggle('is-hot', combo >= 3);
+        }
+      } else if (hudCache.combo !== 0) {
+        hudCache.combo = 0;
         elComboChip.hidden = true;
       }
     }
@@ -2340,13 +2392,44 @@
 
   function tick(now) {
     requestAnimationFrame(tick);
+    watchPerf(now);
+    window.__fpsAvg = window.__fpsAvg ? window.__fpsAvg * 0.95 + (1000 / Math.max(1, now - (last || now))) * 0.05 : 60;
     if (!last) last = now;
-    var dt = Math.min(0.034, (now - last) / 1000);
+    var dt = Math.min(0.05, (now - last) / 1000);
     last = now;
+    var __t1 = performance.now();
     if (!loopPaused) stepWorld(dt, now);
+    window.__jsMs = window.__jsMs ? window.__jsMs * 0.9 + (performance.now() - __t1) * 0.1 : (performance.now() - __t1);
   }
 
   /* -------------------------- 自适应 -------------------------- */
+  // ---------- 自适应画质：按实测帧率在几档分辨率之间自动调，保 50+ 帧 ----------
+  var DPR_STEPS = [0.7, 0.85, 1.0, 1.25, 1.5];
+  var perfState = { step: DPR_STEPS.length - 1, frames: 0, t0: 0, window: 0, changes: 0 };
+
+  function applyDprStep(idx) {
+    idx = Math.max(0, Math.min(DPR_STEPS.length - 1, idx));
+    if (idx === perfState.step) return;
+    perfState.step = idx;
+    perfState.changes += 1;
+    renderer.setPixelRatio(Math.min(dpr0, DPR_STEPS[idx]));
+    renderer.setSize(wrap.clientWidth, wrap.clientHeight, false);
+  }
+
+  function watchPerf(now) {
+    if (!perfState.t0) { perfState.t0 = now; return; }
+    perfState.frames += 1;
+    var el = now - perfState.t0;
+    if (el < 1800) return;
+    var fps = perfState.frames / (el / 1000);
+    perfState.frames = 0;
+    perfState.t0 = now;
+    perfState.window += 1;
+    if (perfState.window < 2) return;          // 前两秒可能还在编译着色器，先不动
+    if (fps < 45) applyDprStep(perfState.step - 1);
+    else if (fps > 58 && perfState.window > 6) applyDprStep(perfState.step + 1);
+  }
+
   function onResize() {
     renderer.setSize(wrap.clientWidth, wrap.clientHeight, false);
     layoutCamera();
@@ -2358,6 +2441,8 @@
   resetRoundState();
   if (elStage) elStage.classList.add('is-hidden');
   requestAnimationFrame(tick);
+  // 首帧出来之后再拉 1MB 的外部守门员模型，先能玩再慢慢加细节
+  setTimeout(requestKeeperModel, 1100);
 
   Promise.all([readProgress(), readHighScore()]).then(function (res) {
     bestScore = res[1] || 0;
@@ -2373,6 +2458,15 @@
   if (window.location.search.indexOf('debug=1') >= 0) {
     window.__bgm = function () {
       return bgm ? { src: bgm.src.split('/').pop(), paused: bgm.paused, t: Math.round(bgm.currentTime * 100) / 100, vol: bgm.volume, dur: Math.round(bgm.duration) } : null;
+    };
+    window.__perf = function () {
+      var i = renderer.info;
+      return {
+        fps: Math.round(window.__fpsAvg || 0), jsMs: Math.round((window.__jsMs||0) * 10) / 10,
+        dpr: renderer.getPixelRatio(),
+        calls: i.render.calls, tris: i.render.triangles, geoms: i.memory.geometries,
+        tex: i.memory.textures, progs: i.programs ? i.programs.length : -1
+      };
     };
     window.__dbg = function () {
       return {
