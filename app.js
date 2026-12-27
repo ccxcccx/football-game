@@ -1016,34 +1016,55 @@
   bar.position.set(0, BAR_Y, GOAL_Z);
   goalGroup.add(bar);
 
-  // 球网：后网 + 顶网 + 两侧网
-  var netMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.28 });
+  // 球网：白色方格网贴图（后网 / 顶网 / 左右侧网），比细线更像真网
   var NET_BACK_Z = GOAL_Z - 1.05;
   var NET_H = 2.28;
-  function netLine(ax, ay, az, bx, by, bz) {
-    var g = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(ax, ay, az), new THREE.Vector3(bx, by, bz)
-    ]);
-    goalGroup.add(new THREE.Line(g, netMat));
-  }
-  var nx;
-  for (nx = 0; nx <= 12; nx += 1) {
-    var gx = -POST_X + (nx / 12) * POST_X * 2;
-    netLine(gx, 0.02, NET_BACK_Z, gx, NET_H, NET_BACK_Z);
-    netLine(gx, NET_H, GOAL_Z, gx, NET_H, NET_BACK_Z);
-  }
-  var ny;
-  for (ny = 0; ny <= 6; ny += 1) {
-    var gy = 0.02 + (ny / 6) * (NET_H - 0.02);
-    netLine(-POST_X, gy, NET_BACK_Z, POST_X, gy, NET_BACK_Z);
-  }
-  var nz;
-  for (nz = 0; nz <= 3; nz += 1) {
-    var gz = GOAL_Z - (nz / 3) * (GOAL_Z - NET_BACK_Z);
-    netLine(-POST_X, 0.02, gz, POST_X, 0.02, gz);
-    netLine(-POST_X, 0.02, gz, -POST_X, NET_H, gz);
-    netLine(POST_X, 0.02, gz, POST_X, NET_H, gz);
-  }
+  (function buildNet() {
+    var cv = document.createElement('canvas');
+    cv.width = 64; cv.height = 64;
+    var g2 = cv.getContext('2d');
+    g2.clearRect(0, 0, 64, 64);
+    g2.strokeStyle = 'rgba(255,255,255,0.95)';
+    g2.lineWidth = 5;
+    g2.beginPath();
+    g2.moveTo(0, 2.5); g2.lineTo(64, 2.5);
+    g2.moveTo(2.5, 0); g2.lineTo(2.5, 64);
+    g2.stroke();
+    var netTex = new THREE.CanvasTexture(cv);
+    netTex.wrapS = THREE.RepeatWrapping;
+    netTex.wrapT = THREE.RepeatWrapping;
+
+    function netPanel(w, h, repeatX, repeatY) {
+      var t = netTex.clone();
+      t.needsUpdate = true;
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(repeatX, repeatY);
+      var m = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h),
+        new THREE.MeshBasicMaterial({
+          map: t, transparent: true, opacity: 0.75, depthWrite: false,
+          side: THREE.DoubleSide, color: 0xffffff
+        })
+      );
+      goalGroup.add(m);
+      return m;
+    }
+    // 后网
+    var back = netPanel(POST_X * 2, NET_H - 0.02, 9, 5);
+    back.position.set(0, (NET_H - 0.02) / 2, NET_BACK_Z);
+    // 顶网
+    var top = netPanel(POST_X * 2, GOAL_Z - NET_BACK_Z, 9, 2);
+    top.rotation.x = Math.PI / 2;
+    top.position.set(0, NET_H, (GOAL_Z + NET_BACK_Z) / 2);
+    // 左右侧网
+    [-1, 1].forEach(function (side) {
+      var w = GOAL_Z - NET_BACK_Z;
+      var sp = netPanel(w, NET_H - 0.02, 2, 5);
+      sp.rotation.y = Math.PI / 2;
+      sp.position.set(side * POST_X, (NET_H - 0.02) / 2, (GOAL_Z + NET_BACK_Z) / 2);
+    });
+  })();
 
   /* ---- 死角提示（半透明金色光斑） ---- */
   [-1, 1].forEach(function (side) {
@@ -1098,49 +1119,58 @@
     return new THREE.CanvasTexture(cv);
   }
 
-  // 足球：细分正二十面体，按「离 12 个顶点最近」涂黑，得到经典 12 块五边形
-  function soccerGeometry(radius) {
-    var geo = new THREE.IcosahedronGeometry(radius, 4);
-    var pos = geo.attributes.position;
-    var colors = new Float32Array(pos.count * 3);
+  // 足球：按等距柱面投影逐像素判断「离 12 个二十面体顶点是否在 19.6° 内」，
+  // 得到 12 块正五边形；比顶点色分区圆得多，也不再被 UV 拉伸。
+  function soccerTexture() {
+    var W = 1024, H = 512;
+    var cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    var g2 = cv.getContext('2d');
+    var img = g2.createImageData(W, H);
+    var data = img.data;
     var PHI = (1 + Math.sqrt(5)) / 2;
-    var base = [
+    var raw = [
       [0, 1, PHI], [0, -1, PHI], [0, 1, -PHI], [0, -1, -PHI],
       [1, PHI, 0], [-1, PHI, 0], [1, -PHI, 0], [-1, -PHI, 0],
       [PHI, 0, 1], [-PHI, 0, 1], [PHI, 0, -1], [-PHI, 0, -1]
     ];
-    var dirs = base.map(function (v) {
+    var dirs = raw.map(function (v) {
       var l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
       return [v[0] / l, v[1] / l, v[2] / l];
     });
-    var DARK = [0.14, 0.16, 0.20];
-    var LIGHT = [0.97, 0.98, 1.0];
-    var i, k, d, c;
-    for (i = 0; i < pos.count; i += 3) {
-      var cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
-      var cy = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
-      var cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
-      var len = Math.sqrt(cx * cx + cy * cy + cz * cz) || 1;
-      cx /= len; cy /= len; cz /= len;
-      var best = -1;
-      for (d = 0; d < 12; d += 1) {
-        var dot = cx * dirs[d][0] + cy * dirs[d][1] + cz * dirs[d][2];
-        if (dot > best) best = dot;
-      }
-      c = best > 0.962 ? DARK : LIGHT;
-      for (k = 0; k < 3; k += 1) {
-        colors[(i + k) * 3] = c[0];
-        colors[(i + k) * 3 + 1] = c[1];
-        colors[(i + k) * 3 + 2] = c[2];
+    var LIMIT = Math.cos(19.6 * Math.PI / 180);
+    var y, x, k;
+    for (y = 0; y < H; y += 1) {
+      var lat = (0.5 - (y + 0.5) / H) * Math.PI;
+      var cy = Math.sin(lat);
+      var rr = Math.cos(lat);
+      for (x = 0; x < W; x += 1) {
+        var lon = ((x + 0.5) / W) * Math.PI * 2;
+        var dx = rr * Math.cos(lon);
+        var dz = rr * Math.sin(lon);
+        var best = -1;
+        for (k = 0; k < 12; k += 1) {
+          var dot = dx * dirs[k][0] + cy * dirs[k][1] + dz * dirs[k][2];
+          if (dot > best) best = dot;
+        }
+        var i4 = (y * W + x) * 4;
+        if (best > LIMIT) {
+          data[i4] = 26; data[i4 + 1] = 30; data[i4 + 2] = 40;
+        } else {
+          data[i4] = 251; data[i4 + 1] = 252; data[i4 + 2] = 255;
+        }
+        data[i4 + 3] = 255;
       }
     }
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    return geo;
+    g2.putImageData(img, 0, 0);
+    var tex = new THREE.CanvasTexture(cv);
+    tex.anisotropy = 4;
+    return tex;
   }
 
   var ball = new THREE.Mesh(
-    soccerGeometry(BALL_R),
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.02 })
+    new THREE.SphereGeometry(BALL_R, 32, 24),
+    new THREE.MeshStandardMaterial({ map: soccerTexture(), roughness: 0.45, metalness: 0.02 })
   );
   world.add(ball);
 
@@ -1175,6 +1205,28 @@
   var kTorso = new THREE.Group();       // 腰椎（躯干前倾 / 扭转）
   var kHead = new THREE.Group();        // 颈
   var kArmR, kArmL, kLegR, kLegL;       // 肩 → 肘、髋 → 膝
+
+  // 守门员脚下的软阴影（贴地椭圆，随腾空高度变淡、变小）
+  var keeperShadow = (function () {
+    var cv = document.createElement('canvas');
+    cv.width = 128; cv.height = 128;
+    var g2 = cv.getContext('2d');
+    var grad = g2.createRadialGradient(64, 64, 4, 64, 64, 62);
+    grad.addColorStop(0, 'rgba(20,40,20,0.62)');
+    grad.addColorStop(0.55, 'rgba(20,40,20,0.26)');
+    grad.addColorStop(1, 'rgba(20,40,20,0)');
+    g2.fillStyle = grad;
+    g2.fillRect(0, 0, 128, 128);
+    var m = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.7, 1.15),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false })
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = 0.03;
+    world.add(m);
+    return m;
+  })();
+
   world.add(keeper);
   keeper.add(keeperLean);
   keeperLean.position.y = HIP_Y;
@@ -1190,22 +1242,28 @@
     var boot = mat(0x2c3b52, { roughness: 0.7 });
 
     // 髋 / 短裤
-    var pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.28, 0.3, 16), shorts);
-    pelvis.position.y = 0.02;
+    var pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.26, 0.34, 16), shorts);
+    pelvis.position.y = -0.02;
     kTorso.add(pelvis);
+    // 裤腿：盖住大腿上半段，看起来像球裤而不是短裙
+    [1, -1].forEach(function (side) {
+      var legCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.135, 0.24, 12), shorts);
+      legCuff.position.set(side * 0.142, -0.21, 0);
+      kTorso.add(legCuff);
+    });
 
     // 躯干 + 胸
-    var torso = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.3, 0.56, 16), jersey);
+    var torso = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.285, 0.56, 16), jersey);
     torso.position.y = 0.44;
     kTorso.add(torso);
-    var chest = new THREE.Mesh(new THREE.SphereGeometry(0.29, 16, 12), jersey);
+    var chest = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 12), jersey);
     chest.position.y = 0.72;
     chest.scale.set(1, 0.62, 0.92);
     kTorso.add(chest);
 
     // 颈 / 头（头挂在 keeperLean 下的独立轴，方便转头看球）
-    kHead.position.y = 0.88;
-    var head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 18, 14), skin);
+    kHead.position.y = 0.86;
+    var head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 18, 14), skin);
     head.position.y = 0.14;
     kHead.add(head);
     // 头发：半球帽，露出整张脸
@@ -1255,7 +1313,7 @@
       var shoulder = new THREE.Group();
       shoulder.position.set(side * 0.31, 0.68, 0.02);
       kTorso.add(shoulder);
-      var delt = new THREE.Mesh(new THREE.SphereGeometry(0.118, 14, 12), jersey);
+      var delt = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 12), jersey);
       delt.position.y = -0.02;
       delt.scale.set(1, 0.92, 0.94);
       shoulder.add(delt);
@@ -1265,19 +1323,19 @@
       var elbow = new THREE.Group();
       elbow.position.y = -0.36;
       shoulder.add(elbow);
-      var fore = new THREE.Mesh(new THREE.CylinderGeometry(0.087, 0.076, 0.3, 12), skin);
+      var fore = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.072, 0.3, 12), jersey);
       fore.position.y = -0.15;
       elbow.add(fore);
-      var band = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.07, 12), glove);
+      var band = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.06, 12), mat(0xe8a72a, { roughness: 0.8 }));
       band.position.y = -0.29;
       elbow.add(band);
       // 手套：手掌 + 拇指块
-      var palm = new THREE.Mesh(new THREE.SphereGeometry(0.132, 14, 12), glove);
-      palm.position.y = -0.4;
-      palm.scale.set(1, 1.08, 0.7);
+      var palm = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 12), glove);
+      palm.position.y = -0.38;
+      palm.scale.set(1, 1.12, 0.72);
       elbow.add(palm);
-      var thumb = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), glove);
-      thumb.position.set(side * 0.095, -0.35, 0.055);
+      var thumb = new THREE.Mesh(new THREE.SphereGeometry(0.046, 10, 8), glove);
+      thumb.position.set(side * 0.078, -0.335, 0.045);
       elbow.add(thumb);
       return { shoulder: shoulder, elbow: elbow };
     }
@@ -1404,15 +1462,15 @@
     if (dir >= 0) {
       kArmR.shoulder.rotation.z = leadZ + sway;
       kArmL.shoulder.rotation.z = trailZ + sway;
-      kArmR.elbow.rotation.z = -kf.eLead;
-      kArmL.elbow.rotation.z = -kf.eTrail;
+      kArmR.elbow.rotation.z = -kf.eLead;     // 右臂肘向内弯
+      kArmL.elbow.rotation.z = kf.eTrail;     // 左臂肘向反侧弯，站位时两臂对称
       kArmR.shoulder.rotation.x = -0.12;
       kArmL.shoulder.rotation.x = -0.12 - fwd;
     } else {
       kArmL.shoulder.rotation.z = -(leadZ + sway);
       kArmR.shoulder.rotation.z = -(trailZ + sway);
       kArmL.elbow.rotation.z = kf.eLead;
-      kArmR.elbow.rotation.z = kf.eTrail;
+      kArmR.elbow.rotation.z = -kf.eTrail;
       kArmL.shoulder.rotation.x = -0.12;
       kArmR.shoulder.rotation.x = -0.12 - fwd;
     }
@@ -1424,6 +1482,12 @@
     kLegL.knee.rotation.x = kf.kL;
     kLegR.hip.rotation.z = -dir * 0.06 * p;
     kLegL.hip.rotation.z = -dir * 0.06 * p;
+
+    // 影子跟着走：腾空越高越淡越小
+    var air = Math.max(0, kf.hipsY);
+    keeperShadow.position.set(keeperX + dir * 0.25 * p, 0.03, keeper.position.z + 0.05);
+    keeperShadow.scale.setScalar(Math.max(0.55, 1 - air * 0.55));
+    keeperShadow.material.opacity = Math.max(0.18, 0.85 - air * 0.7);
 
     // 站定时的小碎步
     if (ready > 0.35) {
