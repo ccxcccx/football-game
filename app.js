@@ -1126,9 +1126,19 @@
   ballShadow.position.set(SPOT.x, 0.02, SPOT.z);
   world.add(ballShadow);
 
-  /* ---- 守门员 ---- */
-  var keeper = new THREE.Group();
+  /* ---- 守门员（分层骨架：肩 / 髋都是轴心，可做下蹲—起跳—侧扑—落地） ---- */
+  var keeper = new THREE.Group();       // 根节点：横向站位 + 腾空高度
+  var keeperLean = new THREE.Group();   // 侧倾轴心放在髋部，扑救是「转体」而不是「整块倒下」
+  var keeperBody = new THREE.Group();   // 躯干：前倾 / 侧摆
   world.add(keeper);
+  keeper.add(keeperLean);
+  keeperLean.add(keeperBody);
+
+  var kArmL = null, kArmR = null, kLegL = null, kLegR = null, kHeadPivot = null;
+  var HIP_Y = 0.86;
+  keeperLean.position.y = HIP_Y;
+  keeperBody.position.y = -HIP_Y;
+
   (function buildKeeper() {
     var jersey = mat(0xffd23f, { roughness: 0.8 });
     var shorts = mat(0x24437c, { roughness: 0.85 });
@@ -1139,48 +1149,135 @@
 
     var torso = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.78, 16), jersey);
     torso.position.y = 1.24;
-    keeper.add(torso);
-    var shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), jersey);
-    shoulder.position.y = 1.62;
-    shoulder.scale.set(1, 0.6, 0.9);
-    keeper.add(shoulder);
+    keeperBody.add(torso);
 
+    var shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), jersey);
+    shoulder.position.y = 1.6;
+    shoulder.scale.set(1, 0.58, 0.9);
+    keeperBody.add(shoulder);
+
+    kHeadPivot = new THREE.Group();
+    kHeadPivot.position.y = 1.74;
+    keeperBody.add(kHeadPivot);
     var head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 18, 14), skin);
-    head.position.y = 1.93;
-    keeper.add(head);
+    head.position.y = 0.16;
+    kHeadPivot.add(head);
     var hair = new THREE.Mesh(new THREE.SphereGeometry(0.186, 18, 14), mat(0x3b2f27, { roughness: 0.9 }));
-    hair.position.y = 1.99;
+    hair.position.y = 0.22;
     hair.scale.set(1, 0.66, 1);
-    keeper.add(hair);
+    kHeadPivot.add(hair);
 
     var waist = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.28, 0.34, 16), shorts);
     waist.position.y = 0.82;
-    keeper.add(waist);
+    keeperBody.add(waist);
 
-    [-1, 1].forEach(function (side) {
-      var arm = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.085, 0.86, 12), jersey);
-      arm.position.set(side * 0.36, 1.24, 0.05);
-      arm.rotation.z = side * 0.95;
-      arm.rotation.x = 0.18;
-      keeper.add(arm);
+    // 手臂：肩轴 + 单段手臂 + 手套
+    function buildArm(side) {
+      var pivot = new THREE.Group();
+      pivot.position.set(side * 0.3, 1.5, 0.02);
+      keeperBody.add(pivot);
+      var arm = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.076, 0.76, 12), jersey);
+      arm.position.y = -0.38;
+      pivot.add(arm);
+      var g = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), glove);
+      g.position.y = -0.8;
+      pivot.add(g);
+      pivot.rotation.z = side * 0.62;
+      return pivot;
+    }
+    kArmR = buildArm(1);
+    kArmL = buildArm(-1);
 
-      var g = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 10), glove);
-      g.position.set(side * 0.63, 0.92, 0.16);
-      keeper.add(g);
-
-      var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.52, 12), skin);
-      leg.position.set(side * 0.16, 0.42, 0);
-      keeper.add(leg);
-      var sockMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.1, 0.28, 12), sock);
-      sockMesh.position.set(side * 0.16, 0.19, 0);
-      keeper.add(sockMesh);
+    // 腿：髋轴 + 大腿 + 球袜 + 球鞋
+    function buildLeg(side) {
+      var pivot = new THREE.Group();
+      pivot.position.set(side * 0.15, HIP_Y, 0);
+      keeperBody.add(pivot);
+      var thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.095, 0.5, 12), skin);
+      thigh.position.y = -0.25;
+      pivot.add(thigh);
+      var s = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.095, 0.3, 12), sock);
+      s.position.y = -0.63;
+      pivot.add(s);
       var foot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.3), boot);
-      foot.position.set(side * 0.16, 0.06, 0.06);
-      keeper.add(foot);
-    });
+      foot.position.set(0, -0.82, 0.06);
+      pivot.add(foot);
+      return pivot;
+    }
+    kLegR = buildLeg(1);
+    kLegL = buildLeg(-1);
 
     keeper.position.set(0, 0, GOAL_Z + 0.5);
   })();
+
+  /* ---- 守门员动作：站位小碎步 / 蓄力下蹲 / 起跳侧扑 / 落地回位 ---- */
+  var keeperAnim = { shotT: 0, ext: 0 };
+
+  function updateKeeper(dt, now) {
+    var lvMeta = levelMeta(level);
+    var t = now / 1000;
+
+    if (flying) {
+      keeperAnim.shotT += dt;
+      keeperX += dive * dt * lvMeta.dive;
+    } else {
+      keeperAnim.shotT = 0;
+      keeperX = lvMeta.keeperAmp * Math.sin(t * lvMeta.keeperSpeed);
+    }
+    keeperX = Math.max(-2.05, Math.min(2.05, keeperX));
+
+    var st = keeperAnim.shotT;
+    // 下蹲（起手蓄力）：0.16 秒内从 1 衰减到 0
+    var crouch = flying ? Math.max(0, 1 - st / 0.16) : 0;
+    // 伸展权重：射击后 0.06~0.26 秒快速抬起，落地后缓慢收回
+    var targetExt = flying ? Math.min(1, Math.max(0, (st - 0.06) / 0.2)) : 0;
+    keeperAnim.ext += (targetExt - keeperAnim.ext) * Math.min(1, dt * (targetExt > keeperAnim.ext ? 18 : 7));
+    var ext = keeperAnim.ext;
+    // 腾空弧线
+    var jump = flying ? Math.sin(Math.min(1, st / 0.62) * Math.PI) : 0;
+
+    keeper.position.x = keeperX;
+    keeper.position.y = crouch * -0.12 + jump * 0.24;
+
+    // 转体侧扑：绕髋部转动，扑向哪边就压向哪边（dive=+1 表示向 +x）
+    var leanTarget = -dive * ext * 0.86;
+    keeperLean.rotation.z += (leanTarget - keeperLean.rotation.z) * Math.min(1, dt * 20);
+    // 起手时身体前倾，站定时有轻微摆动
+    keeperBody.rotation.x += ((crouch * 0.22 + ext * 0.12) - keeperBody.rotation.x) * Math.min(1, dt * 16);
+    keeperBody.rotation.z = Math.sin(t * lvMeta.keeperSpeed) * (1 - ext) * 0.05;
+
+    // 手臂：扑救方向的主动手伸直，另一只手收到身前
+    var sway = Math.sin(t * 2.2) * (1 - ext) * 0.07;   // 站定时手臂轻晃
+    var lead = 0.62 + ext * 0.78 + sway;
+    var trail = 0.62 - ext * 0.3 + sway;
+    var armRz = dive >= 0 ? lead : trail;
+    var armLz = dive >= 0 ? -trail : -lead;
+    kArmR.rotation.z += (armRz - kArmR.rotation.z) * Math.min(1, dt * 18);
+    kArmL.rotation.z += (armLz - kArmL.rotation.z) * Math.min(1, dt * 18);
+    var armX = -0.1 - ext * 0.32;
+    kArmR.rotation.x += (armX - kArmR.rotation.x) * Math.min(1, dt * 14);
+    kArmL.rotation.x += (armX - kArmL.rotation.x) * Math.min(1, dt * 14);
+
+    // 腿：起跳收腿、落地蹬开支撑，左右错开一点避免同手同脚
+    var legBend = -0.07 + ext * -0.62 + crouch * 0.55;   // 常态微屈膝，看起来不僵
+    kLegR.rotation.x += ((legBend + 0.14) - kLegR.rotation.x) * Math.min(1, dt * 15);
+    kLegL.rotation.x += ((legBend - 0.14) - kLegL.rotation.x) * Math.min(1, dt * 15);
+    var legSplay = dive * ext * -0.24;
+    kLegR.rotation.z += (legSplay - kLegR.rotation.z) * Math.min(1, dt * 12);
+    kLegL.rotation.z += (legSplay - kLegL.rotation.z) * Math.min(1, dt * 12);
+
+    // 头盯着球
+    var look = Math.max(-0.55, Math.min(0.55, (ball.position.x - keeperX) * 0.2));
+    kHeadPivot.rotation.y += (look - kHeadPivot.rotation.y) * Math.min(1, dt * 8);
+    kHeadPivot.rotation.x = Math.sin(t * 1.6) * 0.03 * (1 - ext);
+
+    // 站位：左右挪步时脚跟微抬
+    var step = Math.sin(t * 6.0);
+    var liftR = flying ? 0 : Math.max(0, step) * 0.035;
+    var liftL = flying ? 0 : Math.max(0, -step) * 0.035;
+    kLegR.position.y += ((HIP_Y + liftR) - kLegR.position.y) * Math.min(1, dt * 14);
+    kLegL.position.y += ((HIP_Y + liftL) - kLegL.position.y) * Math.min(1, dt * 14);
+  }
 
   /* ---- 轨迹预览点 ---- */
   var dots = [];
@@ -1275,6 +1372,8 @@
 
   function resetBall() {
     flying = false;
+    keeperAnim.shotT = 0;
+    dive = 0;
     ball.position.set(SPOT.x, SPOT.y, SPOT.z);
     ball.rotation.set(0, 0, 0);
     ballVel.set(0, 0, 0);
@@ -1505,6 +1604,7 @@
     dive = dx > 0.02 ? 1 : (dx < -0.02 ? -1 : 0);
     ballVel.set(dx * 9.6, 2.9 + Math.min(dy, 0.85) * 5.4, -12.4);
     flying = true;
+    keeperAnim.shotT = 0;
     playSfx('hit', 700);
     shortFeedback('light');
   }
@@ -1661,17 +1761,8 @@
 
     var lvMeta = levelMeta(level);
 
-    // 守门员：平时左右巡游，射门时朝球的方向扑
-    if (flying) {
-      keeperX += dive * dt * lvMeta.dive;
-      keeper.rotation.z += ((-dive * 0.75) - keeper.rotation.z) * Math.min(1, dt * 12);
-    } else {
-      keeperX = lvMeta.keeperAmp * Math.sin((now / 1000) * lvMeta.keeperSpeed);
-      keeper.rotation.z += ((0) - keeper.rotation.z) * Math.min(1, dt * 8);
-    }
-    keeperX = Math.max(-2.05, Math.min(2.05, keeperX));
-    keeper.position.x = keeperX;
-    keeper.position.y = flying ? 0.16 : Math.abs(Math.sin(now / 320)) * 0.05;
+    // 守门员动作（站位巡游 / 扑救）
+    updateKeeper(dt, now);
 
     // 球
     if (flying) {
