@@ -1098,9 +1098,49 @@
     return new THREE.CanvasTexture(cv);
   }
 
+  // 足球：细分正二十面体，按「离 12 个顶点最近」涂黑，得到经典 12 块五边形
+  function soccerGeometry(radius) {
+    var geo = new THREE.IcosahedronGeometry(radius, 4);
+    var pos = geo.attributes.position;
+    var colors = new Float32Array(pos.count * 3);
+    var PHI = (1 + Math.sqrt(5)) / 2;
+    var base = [
+      [0, 1, PHI], [0, -1, PHI], [0, 1, -PHI], [0, -1, -PHI],
+      [1, PHI, 0], [-1, PHI, 0], [1, -PHI, 0], [-1, -PHI, 0],
+      [PHI, 0, 1], [-PHI, 0, 1], [PHI, 0, -1], [-PHI, 0, -1]
+    ];
+    var dirs = base.map(function (v) {
+      var l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+      return [v[0] / l, v[1] / l, v[2] / l];
+    });
+    var DARK = [0.14, 0.16, 0.20];
+    var LIGHT = [0.97, 0.98, 1.0];
+    var i, k, d, c;
+    for (i = 0; i < pos.count; i += 3) {
+      var cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
+      var cy = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
+      var cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+      var len = Math.sqrt(cx * cx + cy * cy + cz * cz) || 1;
+      cx /= len; cy /= len; cz /= len;
+      var best = -1;
+      for (d = 0; d < 12; d += 1) {
+        var dot = cx * dirs[d][0] + cy * dirs[d][1] + cz * dirs[d][2];
+        if (dot > best) best = dot;
+      }
+      c = best > 0.962 ? DARK : LIGHT;
+      for (k = 0; k < 3; k += 1) {
+        colors[(i + k) * 3] = c[0];
+        colors[(i + k) * 3 + 1] = c[1];
+        colors[(i + k) * 3 + 2] = c[2];
+      }
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    return geo;
+  }
+
   var ball = new THREE.Mesh(
-    new THREE.SphereGeometry(BALL_R, 24, 16),
-    new THREE.MeshStandardMaterial({ map: ballTexture(), roughness: 0.55, metalness: 0.03 })
+    soccerGeometry(BALL_R),
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.02 })
   );
   world.add(ball);
 
@@ -1168,31 +1208,77 @@
     var head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 18, 14), skin);
     head.position.y = 0.14;
     kHead.add(head);
-    var hair = new THREE.Mesh(new THREE.SphereGeometry(0.186, 18, 14), mat(0x3b2f27, { roughness: 0.9 }));
-    hair.position.y = 0.2;
-    hair.scale.set(1, 0.66, 1);
+    // 头发：半球帽，露出整张脸
+    var hair = new THREE.Mesh(
+      new THREE.SphereGeometry(0.203, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.36),
+      mat(0x2f2620, { roughness: 0.95 })
+    );
+    hair.position.y = 0.14;
+    hair.scale.set(1.01, 1.06, 1.01);
     kHead.add(hair);
     var neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.12, 10), skin);
     neck.position.y = 0.0;
     kHead.add(neck);
 
+    // 五官（朝向 +z，也就是面对射门的人）
+    var eyeWhiteMat = mat(0xffffff, { roughness: 0.3 });
+    var darkMat = mat(0x24262c, { roughness: 0.55 });
+    var mouthMat = mat(0x9c5348, { roughness: 0.85 });
+    [1, -1].forEach(function (side) {
+      var w = new THREE.Mesh(new THREE.SphereGeometry(0.054, 12, 10), eyeWhiteMat);
+      w.position.set(side * 0.074, 0.158, 0.158);
+      w.scale.set(1.05, 1.15, 0.6);
+      kHead.add(w);
+      var pupil = new THREE.Mesh(new THREE.SphereGeometry(0.027, 10, 8), darkMat);
+      pupil.position.set(side * 0.076, 0.155, 0.192);
+      pupil.scale.set(1, 1, 0.85);
+      kHead.add(pupil);
+      var brow = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.014, 0.02), darkMat);
+      brow.position.set(side * 0.076, 0.213, 0.163);
+      brow.rotation.z = side * -0.17;
+      kHead.add(brow);
+      var ear = new THREE.Mesh(new THREE.SphereGeometry(0.046, 10, 8), skin);
+      ear.position.set(side * 0.186, 0.135, 0.005);
+      ear.scale.set(0.55, 1, 0.85);
+      kHead.add(ear);
+    });
+    var nose = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), skin);
+    nose.position.set(0, 0.112, 0.176);
+    nose.scale.set(1, 0.88, 1.15);
+    kHead.add(nose);
+    var mouth = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.022, 0.024), mouthMat);
+    mouth.position.set(0, 0.052, 0.172);
+    kHead.add(mouth);
+
     // 手臂：肩轴 → 大臂 → 肘轴 → 小臂 → 手套
     function buildArm(side) {
       var shoulder = new THREE.Group();
-      shoulder.position.set(side * 0.3, 0.7, 0.02);
+      shoulder.position.set(side * 0.31, 0.68, 0.02);
       kTorso.add(shoulder);
-      var upper = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.08, 0.34, 12), jersey);
-      upper.position.y = -0.17;
+      var delt = new THREE.Mesh(new THREE.SphereGeometry(0.118, 14, 12), jersey);
+      delt.position.y = -0.02;
+      delt.scale.set(1, 0.92, 0.94);
+      shoulder.add(delt);
+      var upper = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.088, 0.34, 12), jersey);
+      upper.position.y = -0.19;
       shoulder.add(upper);
       var elbow = new THREE.Group();
-      elbow.position.y = -0.34;
+      elbow.position.y = -0.36;
       shoulder.add(elbow);
-      var fore = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.07, 0.32, 12), skin);
-      fore.position.y = -0.16;
+      var fore = new THREE.Mesh(new THREE.CylinderGeometry(0.087, 0.076, 0.3, 12), skin);
+      fore.position.y = -0.15;
       elbow.add(fore);
-      var g = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 10), glove);
-      g.position.y = -0.34;
-      elbow.add(g);
+      var band = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.07, 12), glove);
+      band.position.y = -0.29;
+      elbow.add(band);
+      // 手套：手掌 + 拇指块
+      var palm = new THREE.Mesh(new THREE.SphereGeometry(0.132, 14, 12), glove);
+      palm.position.y = -0.4;
+      palm.scale.set(1, 1.08, 0.7);
+      elbow.add(palm);
+      var thumb = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), glove);
+      thumb.position.set(side * 0.095, -0.35, 0.055);
+      elbow.add(thumb);
       return { shoulder: shoulder, elbow: elbow };
     }
     kArmR = buildArm(1);
@@ -1225,14 +1311,14 @@
 
   /* ---- 扑救关键帧：p 从 0（站位）到 1（侧倒触地），再倒着播就是起身 ---- */
   var DIVE_KEYS = [
-    //          髋高     转体    腰前倾  腰侧弯  扭转   右手   左手   右肘   左肘   右髋   右膝   左髋   左膝   头
-    { p: 0.00, hipsY: -0.03, roll: 0.00, bend: 0.13, side: 0.00,  twist: 0.00, aR: 0.88,  aL: -0.88, eR: 0.55, eL: 0.55, hR: -0.06, kR: 0.30, hL: -0.06, kL: 0.30, head: 0.00 },
-    { p: 0.14, hipsY: -0.19, roll: 0.04, bend: 0.34, side: 0.02,  twist: 0.05, aR: 0.45,  aL: -0.45, eR: 1.00, eL: 1.00, hR: -0.40, kR: 1.05, hL: -0.40, kL: 1.05, head: -0.08 },
-    { p: 0.33, hipsY: 0.32,  roll: 0.70, bend: 0.02, side: -0.24, twist: 0.16, aR: 1.95,  aL: 0.75,  eR: 0.10, eL: 0.85, hR: 0.80,  kR: 0.78, hL: -0.55, kL: 0.55, head: 0.18 },
-    { p: 0.52, hipsY: 0.36,  roll: 1.05, bend: 0.00, side: -0.34, twist: 0.20, aR: 2.10,  aL: 1.10,  eR: 0.06, eL: 0.70, hR: 0.45,  kR: 0.52, hL: -0.68, kL: 0.35, head: 0.24 },
-    { p: 0.72, hipsY: 0.02,  roll: 1.30, bend: 0.04, side: -0.22, twist: 0.14, aR: 1.95,  aL: 0.95,  eR: 0.14, eL: 0.55, hR: 0.10,  kR: 0.28, hL: -0.25, kL: 0.70, head: 0.18 },
-    { p: 0.88, hipsY: -0.36, roll: 1.45, bend: 0.08, side: -0.03, twist: 0.10, aR: 1.60,  aL: 0.80,  eR: 0.38, eL: 0.75, hR: 0.05,  kR: 0.70, hL: -0.10, kL: 0.95, head: 0.12 },
-    { p: 1.00, hipsY: -0.56, roll: 1.52, bend: 0.12, side: 0.05,  twist: 0.06, aR: 1.30,  aL: 0.65,  eR: 0.60, eL: 0.95, hR: 0.02,  kR: 0.85, hL: -0.05, kL: 1.05, head: 0.08 }
+    //          髋高     转体   腰前倾  腰侧弯  扭转   主动手角 副手角 主动肘 副肘  副手前摆  右髋   右膝   左髋   左膝   头
+    { p: 0.00, hipsY: -0.05, roll: 0.00, bend: 0.15, side: 0.00,  twist: 0.00, lead: 0.95, trail: -0.95, eLead: 0.62, eTrail: 0.62, fwd: 0.00, hR: -0.06, kR: 0.30, hL: -0.06, kL: 0.30, head: 0.00 },
+    { p: 0.14, hipsY: -0.21, roll: 0.04, bend: 0.36, side: 0.02,  twist: 0.05, lead: 0.72, trail: -0.55, eLead: 0.95, eTrail: 1.05, fwd: 0.12, hR: -0.40, kR: 1.05, hL: -0.40, kL: 1.05, head: -0.08 },
+    { p: 0.33, hipsY: 0.32,  roll: 0.70, bend: 0.02, side: -0.24, twist: 0.16, lead: 1.72, trail: 1.28, eLead: 0.12, eTrail: 0.46, fwd: 0.42, hR: 0.80,  kR: 0.78, hL: -0.55, kL: 0.55, head: 0.18 },
+    { p: 0.52, hipsY: 0.36,  roll: 1.05, bend: 0.00, side: -0.34, twist: 0.20, lead: 1.96, trail: 1.52, eLead: 0.06, eTrail: 0.38, fwd: 0.55, hR: 0.45,  kR: 0.52, hL: -0.68, kL: 0.35, head: 0.24 },
+    { p: 0.72, hipsY: 0.02,  roll: 1.30, bend: 0.04, side: -0.22, twist: 0.14, lead: 1.88, trail: 1.44, eLead: 0.14, eTrail: 0.45, fwd: 0.48, hR: 0.10,  kR: 0.28, hL: -0.25, kL: 0.70, head: 0.18 },
+    { p: 0.88, hipsY: -0.36, roll: 1.45, bend: 0.08, side: -0.03, twist: 0.10, lead: 1.56, trail: 1.22, eLead: 0.38, eTrail: 0.62, fwd: 0.32, hR: 0.05,  kR: 0.70, hL: -0.10, kL: 0.95, head: 0.12 },
+    { p: 1.00, hipsY: -0.56, roll: 1.52, bend: 0.12, side: 0.05,  twist: 0.06, lead: 1.16, trail: 0.92, eLead: 0.62, eTrail: 0.82, fwd: 0.18, hR: 0.02,  kR: 0.85, hL: -0.05, kL: 1.05, head: 0.08 }
   ];
 
   function smoothstep(u) { return u * u * (3 - 2 * u); }
@@ -1309,18 +1395,27 @@
     kTorso.rotation.y = dir * kf.twist;
     kTorso.rotation.z = dir * kf.side + Math.sin(t * lvMeta.keeperSpeed) * 0.06 * ready;
 
-    // 手臂：关键帧按「向右扑」写好，向左扑时整体镜像（站位时是对称张开的）
-    var sway = Math.sin(t * 2.2) * 0.06 * ready;
-    var armRz = dir >= 0 ? kf.aR : -kf.aL;
-    var armLz = dir >= 0 ? kf.aL : -kf.aR;
-    var elbR = dir >= 0 ? kf.eR : kf.eL;
-    var elbL = dir >= 0 ? kf.eL : kf.eR;
-    kArmR.shoulder.rotation.z = armRz + sway;
-    kArmL.shoulder.rotation.z = armLz + sway;
-    kArmR.shoulder.rotation.x = -0.12;
-    kArmL.shoulder.rotation.x = -0.12;
-    kArmR.elbow.rotation.z = -dir * elbR;
-    kArmL.elbow.rotation.z = -dir * elbL;
+    // 手臂：关键帧写的是「相对身体下垂方向的世界角」，加回 roll 抵消转身，
+    // 于是主动手永远伸向扑救方向；向左扑整体镜像，副手也不会甩到反侧穿模。
+    var sway = Math.sin(t * 2.2) * 0.055 * ready;
+    var leadZ = kf.lead + kf.roll;
+    var trailZ = kf.trail + kf.roll;
+    var fwd = kf.fwd;
+    if (dir >= 0) {
+      kArmR.shoulder.rotation.z = leadZ + sway;
+      kArmL.shoulder.rotation.z = trailZ + sway;
+      kArmR.elbow.rotation.z = -kf.eLead;
+      kArmL.elbow.rotation.z = -kf.eTrail;
+      kArmR.shoulder.rotation.x = -0.12;
+      kArmL.shoulder.rotation.x = -0.12 - fwd;
+    } else {
+      kArmL.shoulder.rotation.z = -(leadZ + sway);
+      kArmR.shoulder.rotation.z = -(trailZ + sway);
+      kArmL.elbow.rotation.z = kf.eLead;
+      kArmR.elbow.rotation.z = kf.eTrail;
+      kArmL.shoulder.rotation.x = -0.12;
+      kArmR.shoulder.rotation.x = -0.12 - fwd;
+    }
 
     // 腿：起跳收腿、滞空后伸、落地屈膝吸收
     kLegR.hip.rotation.x = kf.hR;
