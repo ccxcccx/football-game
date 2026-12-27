@@ -706,7 +706,7 @@
     if (audioReady) return;
     audioReady = true;
     try {
-      bgm = new Audio('./assets/bgm.wav');
+      bgm = new Audio('./assets/bgm.mp3');
       bgm.loop = true;
       bgm.volume = 0.35;
     } catch (e) { bgm = null; }
@@ -2371,6 +2371,9 @@
 
   // 调试钩子（?debug=1）
   if (window.location.search.indexOf('debug=1') >= 0) {
+    window.__bgm = function () {
+      return bgm ? { src: bgm.src.split('/').pop(), paused: bgm.paused, t: Math.round(bgm.currentTime * 100) / 100, vol: bgm.volume, dur: Math.round(bgm.duration) } : null;
+    };
     window.__dbg = function () {
       return {
         level: level, target: TARGET_SCORE, seconds: GAME_SECONDS,

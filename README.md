@@ -64,6 +64,7 @@ release/        上架素材：icon-1024.png、cover-1080x1440.jpg、封面底�
 - 名称：足球射门3D ｜ 简介：上滑射门，20关限时挑战
 - 类目：休闲玩法；免费；排行榜已开启（含头像昵称授权）；赞赏已开启（谢谢你的喜欢）
 - 预览码：`预览码-足球-v1.0.1.png`（appId `6b30f56f261c1b00159ec9fc`，v1.0.1 含外部守门员模型 + 会预判扑救 + 经典足球）
+- 背景音乐已换成 CC0 曲目（见下）
 
 ## 仓库
 
@@ -77,7 +78,8 @@ release/        上架素材：icon-1024.png、cover-1080x1440.jpg、封面底�
 | 守门员模型 `source/keeper.glb` → 打包时转成 `assets/keeper-model.js`（base64） | Goalkeeper by Polyfork（https://polyfork.dev/asset/goalkeeper-10017a） | CC BY 4.0（见 `source/keeper-LICENSE.txt`，游戏内已标注来源） |
 | `three.min.js` | three.js r128 | MIT |
 | `gltfloader.js` | three.js r128 examples | MIT |
-| 音效 `assets/*.wav` | 本项目程序合成 | 自制 |
+| 音效 `assets/hit.wav` `gold.wav` `miss.wav` | 本项目程序合成 | 自制 |
+| 背景音乐 `assets/bgm.mp3` | Beach Sports Theme (Loop) by Cal McEachern（Trex0n）· OpenGameArt（https://opengameart.org/content/beach-sports-theme-loop） | CC0（已在内置字幕署名） |
 
 守门员模型加载失败时会自动退回内置的程序化角色（`buildKeeper()`），玩法不受影响。
 
