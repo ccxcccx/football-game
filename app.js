@@ -1418,7 +1418,118 @@
     kLegL = buildLeg(-1);
 
     keeper.position.set(0, 0, GOAL_Z + 0.5);
+    keeper.visible = false;   // 等外部模型加载；失败时再显示
   })();
+
+  /* ---- 外部守门员模型（Polyfork · Goalkeeper · CC BY 4.0）----
+     加载成功就隐藏内置模型、由骨骼驱动；加载失败自动退回内置模型。 */
+  var glbKeeper = { root: null, bones: {}, ready: false, hipY: 0.95 };
+  (function loadGlbKeeper() {
+    if (!THREE.GLTFLoader) { keeper.visible = true; return; }
+    function b64ToBuffer(b64) {
+      var bin = atob(String(b64).replace(/\s+/g, ''));
+      var len = bin.length;
+      var buf = new Uint8Array(len);
+      for (var i = 0; i < len; i += 1) buf[i] = bin.charCodeAt(i);
+      return buf.buffer;
+    }
+    // 代码包不允许 .glb，模型以 base64 内嵌在 assets/keeper-model.js
+    var onError = function (err) {
+      if (window.console && console.warn) console.warn('keeper model failed, fallback to builtin', err && err.message ? err.message : err);
+      glbKeeper.ready = false; keeper.visible = true;
+    };
+    if (!window.KEEPER_GLB_B64) { onError(); return; }
+    var buf;
+    try { buf = b64ToBuffer(window.KEEPER_GLB_B64); } catch (e) { onError(); return; }
+    new THREE.GLTFLoader().parse(buf, '', function (gltf) {
+      var inner = gltf.scene;
+      inner.traverse(function (o) {
+        if (o.isBone) glbKeeper.bones[o.name] = o;
+        if (o.isMesh) {
+          o.frustumCulled = false;
+          o.castShadow = false;
+          // 换成更轻的材质：顶点色 + 蒙皮在低端机上更稳
+          o.material = new THREE.MeshLambertMaterial({
+            vertexColors: true,
+            skinning: true,          // r128 必须手动打开，否则模型停在绑定姿势
+            color: o.material && o.material.color ? o.material.color.clone() : 0xffffff
+          });
+        }
+      });
+      if (!glbKeeper.bones.Hips) return;
+      // 求出模型自身的髋高，转体绕髋部而不是绕脚底，才不会整个人埋进草皮
+      inner.updateMatrixWorld(true);
+      var hp = new THREE.Vector3();
+      glbKeeper.bones.Hips.getWorldPosition(hp);
+      var scale = 1.06;
+      glbKeeper.hipY = hp.y * scale;
+      var pivot = new THREE.Group();          // 髋部轴心：位置 + 整体侧倒
+      inner.position.y = -glbKeeper.hipY;
+      inner.scale.setScalar(scale);
+      pivot.add(inner);
+      pivot.position.set(0, glbKeeper.hipY, GOAL_Z + 0.5);
+      world.add(pivot);
+      glbKeeper.root = pivot;
+      glbKeeper.ready = true;
+      keeper.visible = false;      // 内置模型只做兜底
+    }, onError);
+  })();
+
+  var HALF_PI = Math.PI / 2;
+
+  // 把同一套关键帧映射到 Mixamo 骨骼上（模型是 T-pose 绑定，骨骼局部坐标与世界轴一致）
+  function poseGlbKeeper(dir, kf, t, ready) {
+    if (!glbKeeper.ready) return;
+    var B = glbKeeper.bones;
+    var root = glbKeeper.root;
+    root.position.set(keeperX, glbKeeper.hipY + kf.hipsY, GOAL_Z + 0.5);
+    root.rotation.z = -dir * kf.roll;
+    root.rotation.y = Math.sin(t * 1.7) * 0.05 * ready;
+
+    var sway = Math.sin(t * 2.2) * 0.055 * ready;
+    // 手臂：A 为「相对下垂方向、朝 +X 的角度」，左右臂各自换算
+    var aLead = kf.lead + sway;
+    var aTrail = kf.trail + sway;
+    var aL = dir >= 0 ? aLead : -aTrail;
+    var aR = dir >= 0 ? aTrail : -aLead;
+    if (B.LeftArm) B.LeftArm.rotation.z = -HALF_PI + aL;
+    if (B.RightArm) B.RightArm.rotation.z = HALF_PI + aR;
+    var eL = dir >= 0 ? kf.eLead : kf.eTrail;
+    var eR = dir >= 0 ? kf.eTrail : kf.eLead;
+    if (B.LeftForeArm) B.LeftForeArm.rotation.z = eL;
+    if (B.RightForeArm) B.RightForeArm.rotation.z = -eR;
+    if (B.LeftArm) B.LeftArm.rotation.x = -0.1 - (dir >= 0 ? 0 : kf.fwd) * 0.6;
+    if (B.RightArm) B.RightArm.rotation.x = -0.1 - (dir >= 0 ? kf.fwd : 0) * 0.6;
+
+    // 躯干：前倾 / 侧弯 / 扭转分摊到三节脊椎
+    if (B.Spine) {
+      B.Spine.rotation.x = kf.bend * 0.4;
+      B.Spine.rotation.z = dir * kf.side * 0.45;
+      B.Spine.rotation.y = dir * kf.twist * 0.35;
+    }
+    if (B.Spine1) {
+      B.Spine1.rotation.x = kf.bend * 0.35;
+      B.Spine1.rotation.z = dir * kf.side * 0.4;
+      B.Spine1.rotation.y = dir * kf.twist * 0.35;
+    }
+    if (B.Spine2) {
+      B.Spine2.rotation.x = kf.bend * 0.3;
+      B.Spine2.rotation.z = dir * kf.side * 0.25;
+      B.Spine2.rotation.y = dir * kf.twist * 0.3;
+    }
+    // 头：扑救时盯球
+    var lookX = Math.max(-0.6, Math.min(0.6, (ball.position.x - keeperX) * 0.25));
+    if (B.Neck) { B.Neck.rotation.x = kf.head * 0.5; B.Neck.rotation.y = lookX * 0.5; }
+    if (B.Head) { B.Head.rotation.x = kf.head * 0.5; B.Head.rotation.y = lookX * 0.5; }
+
+    // 腿：髋 / 膝
+    if (B.LeftUpLeg) B.LeftUpLeg.rotation.x = kf.hL;
+    if (B.LeftLeg) B.LeftLeg.rotation.x = kf.kL;
+    if (B.RightUpLeg) B.RightUpLeg.rotation.x = kf.hR;
+    if (B.RightLeg) B.RightLeg.rotation.x = kf.kR;
+    if (B.LeftUpLeg) B.LeftUpLeg.rotation.z = dir * 0.05 * (1 - ready);
+    if (B.RightUpLeg) B.RightUpLeg.rotation.z = dir * 0.05 * (1 - ready);
+  }
 
   /* ---- 扑救关键帧：p 从 0（站位）到 1（侧倒触地），再倒着播就是起身 ---- */
   var DIVE_KEYS = [
@@ -1535,6 +1646,8 @@
     kLegL.knee.rotation.x = kf.kL;
     kLegR.hip.rotation.z = -dir * 0.06 * p;
     kLegL.hip.rotation.z = -dir * 0.06 * p;
+
+    poseGlbKeeper(dir, kf, t, ready);
 
     // 影子跟着走：腾空越高越淡越小
     var air = Math.max(0, kf.hipsY);
@@ -2219,6 +2332,19 @@
     window.__poster = function () { return buildSharePoster().toDataURL('image/jpeg', 0.92); };
     window.__unlockAll = function () { UNLOCK_ALL = true; renderLevelGrid(); };
     window.__setScore = function (value) { score = value; ended = false; finishRound(); };
+    window.__glb = function () {
+      var B = glbKeeper.bones;
+      return {
+        ready: glbKeeper.ready,
+        hipY: glbKeeper.hipY,
+        rootY: glbKeeper.root ? Math.round(glbKeeper.root.position.y * 100) / 100 : null,
+        rootZ: glbKeeper.root ? Math.round(glbKeeper.root.rotation.z * 100) / 100 : null,
+        armLz: B.LeftArm ? Math.round(B.LeftArm.rotation.z * 100) / 100 : null,
+        armRz: B.RightArm ? Math.round(B.RightArm.rotation.z * 100) / 100 : null,
+        boneCount: Object.keys(B).length,
+        skinned: (function () { var n = 0; world.traverse(function (o) { if (o.isSkinnedMesh) n += 1; }); return n; })()
+      };
+    };
     window.__pose = function (value, dir) {
       keeperFreeze = true;
       keeperAnim.p = Math.max(0, Math.min(1, value));

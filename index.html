@@ -252,6 +252,7 @@
     font-family: inherit; font-size: 13px; font-weight: 700;
   }
   .reward-btn[hidden] { display: none; }
+  .credit-line { margin-top: 10px; font-size: 11px; color: rgba(34,49,77,0.45); text-align: center; }
 
   .rank-entry {
     width: 100%; margin-top: 8px; padding: 9px;
@@ -433,6 +434,7 @@
       </div>
       <button class="reward-btn" id="rewardBtn" type="button" hidden>请作者喝瓶水 · 赞赏</button>
       <button class="rank-entry" id="rankEntryBtn" type="button">看看总积分排行榜</button>
+      <div class="credit-line">守门员模型：Polyfork · CC BY 4.0</div>
     </div>
   </section>
 
@@ -461,6 +463,8 @@
   </div>
 </main>
 <script defer src="./three.min.js"></script>
+<script defer src="./gltfloader.js"></script>
+<script defer src="./assets/keeper-model.js"></script>
 <script defer src="./app.js"></script>
 </body>
 </html>

@@ -1,0 +1,11 @@
+守门员 3D 模型（assets/keeper.glb）
+==============================
+
+Goalkeeper by Polyfork (https://polyfork.dev/asset/goalkeeper-10017a), CC BY 4.0
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+改动说明 / Changes: 仅调整了缩放（1.06×）并用本项目自己的关键帧动画驱动其骨骼，
+未修改网格与贴图数据。
+
+其它素材：three.js (MIT)、音效为程序合成（本项目自制）。

@@ -58,12 +58,26 @@ release/        上架素材：icon-1024.png、cover-1080x1440.jpg、封面底�
 
 - appId `6b30c571261c1b00159ec5e5`，version `1.0.0`，状态：审核中
 - 送审版本代码包 md5 `020a41d927d9d490ed82f1082d8a7236`（`football-3d-minitool-v1.0.0.zip`，379 039 B）
-- 当前工作区代码包 md5 `6356b0d5e491f76fd6eba329167ff06c`（384 930 B，第八轮角色重做，待发 1.0.1）
+- 当前工作区代码包 md5 `17f846b81072a2d15dfd5980d6ba2545`（527 758 B，第九轮换用外部守门员模型，待发 1.0.1）
 - 名称：足球射门3D ｜ 简介：上滑射门，20关限时挑战
 - 类目：休闲玩法；免费；排行榜已开启（含头像昵称授权）；赞赏已开启（谢谢你的喜欢）
-- 预览码：`预览码-足球-v1.0.1.png`（appId `6b30e88ffae1a5001592c552`，v1.0.1 含守门员角色重做 + 经典足球 + 方格球网）
+- 预览码：`预览码-足球-v1.0.1.png`（appId `6b30ed7e261c1b00159ec93c`，v1.0.1 含外部守门员模型 + 经典足球 + 方格球网）
 
 ## 仓库
 
 - GitHub：https://github.com/ccxcccx/football-game （默认分支 `main`，含源码、`assets/` 音效、`release/` 图标与封面）
 - 本地 `master` 推送方式：`git push origin master:main`
+
+## 第三方素材
+
+| 素材 | 来源 | 许可 |
+| --- | --- | --- |
+| 守门员模型 `source/keeper.glb` → 打包时转成 `assets/keeper-model.js`（base64） | Goalkeeper by Polyfork（https://polyfork.dev/asset/goalkeeper-10017a） | CC BY 4.0（见 `source/keeper-LICENSE.txt`，游戏内已标注来源） |
+| `three.min.js` | three.js r128 | MIT |
+| `gltfloader.js` | three.js r128 examples | MIT |
+| 音效 `assets/*.wav` | 本项目程序合成 | 自制 |
+
+守门员模型加载失败时会自动退回内置的程序化角色（`buildKeeper()`），玩法不受影响。
+
+> 小红书代码包只允许 jpg/css/aac/gif/svg/png/js/webp/wav/woff/mp4/mp3/jpeg/json/html/woff2/m4a，
+> 所以模型不能直接放 `.glb`：先 base64 进 `assets/keeper-model.js`，运行时 `GLTFLoader.parse()` 解析。
