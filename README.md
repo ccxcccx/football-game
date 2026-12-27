@@ -57,9 +57,11 @@ release/        上架素材：icon-1024.png、cover-1080x1440.jpg、封面底�
 ## 线上状态
 
 - appId `6b30c571261c1b00159ec5e5`｜线上 `1.0.0`：**已发布**（2026-12-27 15:59 审核通过）
-- `1.0.1`：**审核中**（2026-12-27 19:38 提交），变更 = 守门员换外部 CC BY 模型 + 会预判落点 + 高低扑姿态 + 手骨扑救判定 + 经典足球 + 方格球网
+- `1.0.1`：审核中 → 已被 1.0.2 顶替（history 显示 auditStatus 5）
+- `1.0.2`：**审核中**（2026-12-27 20:22 提交），= 1.0.1 全部改动 + 背景音乐换成 CC0 曲目
 - 1.0.0 送审包 md5 `020a41d927d9d490ed82f1082d8a7236`（`football-3d-minitool-v1.0.0.zip`，379 039 B）
-- 1.0.1 送审包 md5 `aebb853d38d2ea83c867d82db668551d`（528 650 B，fileId `red_app/nDd1ZsyEbDXqohVqPXHenWfA7gwE3nwZMER135yeYfpfeT8.zip`）
+- 1.0.1 送审包 md5 `aebb853d38d2ea83c867d82db668551d`（528 650 B）
+- 1.0.2 送审包 md5 `ef7fc1176e972521a6f542f9ce549f2e`（830 509 B，fileId `red_app/zNY0UyMhih7cGiDpTEASIl0woPWAQnk1PJa95MVZ3ZROJNw.zip`）
 - 当前工作区代码包 md5 `aebb853d38d2ea83c867d82db668551d`（528 650 B，第十轮让守门员会预判，待发 1.0.1）
 - 名称：足球射门3D ｜ 简介：上滑射门，20关限时挑战
 - 类目：休闲玩法；免费；排行榜已开启（含头像昵称授权）；赞赏已开启（谢谢你的喜欢）
