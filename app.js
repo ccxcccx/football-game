@@ -1198,7 +1198,7 @@
   world.add(ballShadow);
 
   /* ---- 守门员：多关节骨架（髋 / 腰 / 颈 / 肩肘 / 髋膝），关键帧驱动扑救 ---- */
-  var HIP_Y = 0.86;
+  var HIP_Y = 0.92;
 
   var keeper = new THREE.Group();       // 根：站位 x、贴地
   var keeperLean = new THREE.Group();   // 髋部转体（侧扑时整个人倒向一边）
@@ -1234,131 +1234,184 @@
   keeperLean.add(kHead);
 
   (function buildKeeper() {
-    var jersey = mat(0xffd23f, { roughness: 0.8 });
+    var jersey = mat(0xffd23f, { roughness: 0.78 });
+    var jerseyDark = mat(0xe0a024, { roughness: 0.85 });
     var shorts = mat(0x24437c, { roughness: 0.85 });
-    var skin = mat(0xf6c9a3, { roughness: 0.75 });
-    var glove = mat(0xffffff, { roughness: 0.7 });
+    var shortsDark = mat(0x1b3160, { roughness: 0.85 });
+    var skin = mat(0xf7c9a2, { roughness: 0.72 });
+    var glove = mat(0xfbfbfd, { roughness: 0.58 });
     var sock = mat(0xffffff, { roughness: 0.85 });
-    var boot = mat(0x2c3b52, { roughness: 0.7 });
+    var boot = mat(0x2b3a50, { roughness: 0.6 });
+    var hairMat = mat(0x2e251f, { roughness: 0.95 });
+    var darkMat = mat(0x24262c, { roughness: 0.5 });
 
-    // 髋 / 短裤
-    var pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.26, 0.34, 16), shorts);
+    // ---- 髋 / 球裤 ----
+    var pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.252, 0.242, 0.26, 16), shorts);
     pelvis.position.y = -0.02;
     kTorso.add(pelvis);
-    // 裤腿：盖住大腿上半段，看起来像球裤而不是短裙
     [1, -1].forEach(function (side) {
-      var legCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.135, 0.24, 12), shorts);
-      legCuff.position.set(side * 0.142, -0.21, 0);
-      kTorso.add(legCuff);
+      var cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.117, 0.27, 12), shorts);
+      cuff.position.set(side * 0.132, -0.2, 0);
+      kTorso.add(cuff);
+      var hem = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.118, 0.035, 12), shortsDark);
+      hem.position.set(side * 0.132, -0.335, 0);
+      kTorso.add(hem);
     });
 
-    // 躯干 + 胸
-    var torso = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.285, 0.56, 16), jersey);
-    torso.position.y = 0.44;
-    kTorso.add(torso);
-    var chest = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 12), jersey);
-    chest.position.y = 0.72;
-    chest.scale.set(1, 0.62, 0.92);
+    // ---- 躯干：收腰 + 胸 + 肩 ----
+    var waist = new THREE.Mesh(new THREE.CylinderGeometry(0.222, 0.24, 0.32, 16), jersey);
+    waist.position.y = 0.28;
+    kTorso.add(waist);
+    var chest = new THREE.Mesh(new THREE.CylinderGeometry(0.252, 0.222, 0.34, 16), jersey);
+    chest.position.y = 0.6;
     kTorso.add(chest);
+    var shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.252, 18, 12), jersey);
+    shoulderCap.position.y = 0.755;
+    shoulderCap.scale.set(1.06, 0.52, 0.86);
+    kTorso.add(shoulderCap);
+    // 领口
+    var collar = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.026, 8, 20), jerseyDark);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.y = 0.845;
+    kTorso.add(collar);
 
-    // 颈 / 头（头挂在 keeperLean 下的独立轴，方便转头看球）
-    kHead.position.y = 0.86;
-    var head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 18, 14), skin);
-    head.position.y = 0.14;
+    // ---- 颈 / 头 ----
+    var neck = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.082, 0.1, 12), skin);
+    neck.position.y = 0.9;
+    kTorso.add(neck);
+
+    kHead.position.y = 0.95;
+    var head = new THREE.Mesh(new THREE.SphereGeometry(0.176, 20, 16), skin);
+    head.position.y = 0.1;
+    head.scale.set(0.95, 1.04, 0.95);
     kHead.add(head);
-    // 头发：半球帽，露出整张脸
+    // 短发：半球帽 + 前刘海
     var hair = new THREE.Mesh(
-      new THREE.SphereGeometry(0.203, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.36),
-      mat(0x2f2620, { roughness: 0.95 })
+      new THREE.SphereGeometry(0.179, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.4),
+      hairMat
     );
-    hair.position.y = 0.14;
-    hair.scale.set(1.01, 1.06, 1.01);
+    hair.position.y = 0.1;
+    hair.scale.set(0.96, 1.06, 0.96);
     kHead.add(hair);
-    var neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.12, 10), skin);
-    neck.position.y = 0.0;
-    kHead.add(neck);
+    var fringe = new THREE.Mesh(new THREE.BoxGeometry(0.185, 0.036, 0.06), hairMat);
+    fringe.position.set(0.012, 0.196, 0.128);
+    fringe.rotation.x = -0.3;
+    kHead.add(fringe);
 
-    // 五官（朝向 +z，也就是面对射门的人）
+    // ---- 五官 ----
     var eyeWhiteMat = mat(0xffffff, { roughness: 0.3 });
-    var darkMat = mat(0x24262c, { roughness: 0.55 });
-    var mouthMat = mat(0x9c5348, { roughness: 0.85 });
+    var mouthMat = mat(0xa8584c, { roughness: 0.85 });
     [1, -1].forEach(function (side) {
-      var w = new THREE.Mesh(new THREE.SphereGeometry(0.054, 12, 10), eyeWhiteMat);
-      w.position.set(side * 0.074, 0.158, 0.158);
-      w.scale.set(1.05, 1.15, 0.6);
+      var w = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), eyeWhiteMat);
+      w.position.set(side * 0.062, 0.115, 0.132);
+      w.scale.set(1.05, 1.18, 0.62);
       kHead.add(w);
-      var pupil = new THREE.Mesh(new THREE.SphereGeometry(0.027, 10, 8), darkMat);
-      pupil.position.set(side * 0.076, 0.155, 0.192);
+      var pupil = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), darkMat);
+      pupil.position.set(side * 0.064, 0.112, 0.158);
       pupil.scale.set(1, 1, 0.85);
       kHead.add(pupil);
-      var brow = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.014, 0.02), darkMat);
-      brow.position.set(side * 0.076, 0.213, 0.163);
-      brow.rotation.z = side * -0.17;
+      var brow = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.011, 0.018), hairMat);
+      brow.position.set(side * 0.064, 0.158, 0.14);
+      brow.rotation.z = side * -0.15;
       kHead.add(brow);
-      var ear = new THREE.Mesh(new THREE.SphereGeometry(0.046, 10, 8), skin);
-      ear.position.set(side * 0.186, 0.135, 0.005);
-      ear.scale.set(0.55, 1, 0.85);
+      var ear = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 8), skin);
+      ear.position.set(side * 0.163, 0.095, 0.0);
+      ear.scale.set(0.5, 1, 0.85);
       kHead.add(ear);
     });
-    var nose = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), skin);
-    nose.position.set(0, 0.112, 0.176);
-    nose.scale.set(1, 0.88, 1.15);
+    var nose = new THREE.Mesh(new THREE.SphereGeometry(0.033, 10, 8), skin);
+    nose.position.set(0, 0.075, 0.15);
+    nose.scale.set(1, 0.9, 1.1);
     kHead.add(nose);
-    var mouth = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.022, 0.024), mouthMat);
-    mouth.position.set(0, 0.052, 0.172);
+    var mouth = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.013, 0.016), mouthMat);
+    mouth.position.set(0, 0.028, 0.148);
     kHead.add(mouth);
 
-    // 手臂：肩轴 → 大臂 → 肘轴 → 小臂 → 手套
+    // 胸前号码
+    (function jerseyNumber() {
+      var cv = document.createElement('canvas');
+      cv.width = 128; cv.height = 128;
+      var g2 = cv.getContext('2d');
+      g2.clearRect(0, 0, 128, 128);
+      g2.fillStyle = 'rgba(36,67,124,0.92)';
+      g2.font = 'bold 110px "Helvetica Neue", Arial, sans-serif';
+      g2.textAlign = 'center';
+      g2.textBaseline = 'middle';
+      g2.fillText('1', 64, 70);
+      var t = new THREE.CanvasTexture(cv);
+      var badge = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.16, 0.16),
+        new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })
+      );
+      badge.position.set(0, 0.63, 0.243);
+      kTorso.add(badge);
+    })();
+
+    // ---- 手臂：肩轴 → 大臂 → 肘轴 → 小臂 → 袖口 → 手套 ----
     function buildArm(side) {
       var shoulder = new THREE.Group();
-      shoulder.position.set(side * 0.31, 0.68, 0.02);
+      shoulder.position.set(side * 0.262, 0.73, 0.015);
       kTorso.add(shoulder);
-      var delt = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 12), jersey);
-      delt.position.y = -0.02;
-      delt.scale.set(1, 0.92, 0.94);
+      var delt = new THREE.Mesh(new THREE.SphereGeometry(0.098, 14, 12), jersey);
+      delt.position.y = -0.01;
+      delt.scale.set(1, 0.9, 0.95);
       shoulder.add(delt);
-      var upper = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.088, 0.34, 12), jersey);
-      upper.position.y = -0.19;
+      var upper = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.076, 0.36, 12), jersey);
+      upper.position.y = -0.2;
       shoulder.add(upper);
       var elbow = new THREE.Group();
-      elbow.position.y = -0.36;
+      elbow.position.y = -0.38;
       shoulder.add(elbow);
-      var fore = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.072, 0.3, 12), jersey);
-      fore.position.y = -0.15;
+      var fore = new THREE.Mesh(new THREE.CylinderGeometry(0.077, 0.064, 0.32, 12), jersey);
+      fore.position.y = -0.16;
       elbow.add(fore);
-      var band = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.06, 12), mat(0xe8a72a, { roughness: 0.8 }));
-      band.position.y = -0.29;
-      elbow.add(band);
-      // 手套：手掌 + 拇指块
-      var palm = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 12), glove);
-      palm.position.y = -0.38;
-      palm.scale.set(1, 1.12, 0.72);
+      var cuffBand = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.045, 12), jerseyDark);
+      cuffBand.position.y = -0.31;
+      elbow.add(cuffBand);
+      // 手套：手掌 + 四指 + 拇指
+      var palm = new THREE.Mesh(new THREE.SphereGeometry(0.097, 14, 12), glove);
+      palm.position.y = -0.365;
+      palm.scale.set(1.0, 1.2, 0.74);
       elbow.add(palm);
-      var thumb = new THREE.Mesh(new THREE.SphereGeometry(0.046, 10, 8), glove);
-      thumb.position.set(side * 0.078, -0.335, 0.045);
+      var fingerPad = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.055, 0.115), glove);
+      fingerPad.position.set(0, -0.44, 0.005);
+      elbow.add(fingerPad);
+      var thumb = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), glove);
+      thumb.position.set(side * 0.078, -0.335, 0.03);
+      thumb.scale.set(0.9, 1.25, 0.9);
       elbow.add(thumb);
       return { shoulder: shoulder, elbow: elbow };
     }
     kArmR = buildArm(1);
     kArmL = buildArm(-1);
 
-    // 腿：髋轴 → 大腿 → 膝轴 → 小腿/球袜 → 球鞋
+    // ---- 腿：髋轴 → 大腿 → 膝轴 → 球袜 → 球鞋 ----
     function buildLeg(side) {
       var hip = new THREE.Group();
-      hip.position.set(side * 0.15, 0, 0);
+      hip.position.set(side * 0.118, 0, 0);
       keeperLean.add(hip);
-      var thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.095, 0.42, 12), skin);
-      thigh.position.y = -0.21;
+      var thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.086, 0.46, 12), skin);
+      thigh.position.y = -0.23;
       hip.add(thigh);
       var knee = new THREE.Group();
-      knee.position.y = -0.42;
+      knee.position.y = -0.46;
       hip.add(knee);
-      var shin = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.09, 0.34, 12), sock);
-      shin.position.y = -0.17;
+      var shin = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.072, 0.38, 12), sock);
+      shin.position.y = -0.19;
       knee.add(shin);
-      var foot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.3), boot);
-      foot.position.set(0, -0.37, 0.07);
-      knee.add(foot);
+      var sockTop = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.088, 0.05, 12), jerseyDark);
+      sockTop.position.y = -0.02;
+      knee.add(sockTop);
+      // 球鞋：鞋面 + 鞋底 + 鞋头
+      var shoeUpper = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.085, 0.24), boot);
+      shoeUpper.position.set(0, -0.4, 0.03);
+      knee.add(shoeUpper);
+      var shoeToe = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.06, 0.1), boot);
+      shoeToe.position.set(0, -0.412, 0.17);
+      knee.add(shoeToe);
+      var sole = new THREE.Mesh(new THREE.BoxGeometry(0.142, 0.035, 0.36), mat(0xf2f4f6, { roughness: 0.6 }));
+      sole.position.set(0, -0.445, 0.07);
+      knee.add(sole);
       return { hip: hip, knee: knee };
     }
     kLegR = buildLeg(1);
@@ -1492,11 +1545,11 @@
     // 站定时的小碎步
     if (ready > 0.35) {
       var step = Math.sin(t * 6.0);
-      kLegR.knee.position.y = -0.42 + Math.max(0, step) * 0.02;
-      kLegL.knee.position.y = -0.42 + Math.max(0, -step) * 0.02;
+      kLegR.knee.position.y = -0.46 + Math.max(0, step) * 0.02;
+      kLegL.knee.position.y = -0.46 + Math.max(0, -step) * 0.02;
     } else {
-      kLegR.knee.position.y = -0.42;
-      kLegL.knee.position.y = -0.42;
+      kLegR.knee.position.y = -0.46;
+      kLegL.knee.position.y = -0.46;
     }
 
     // 头：盯球 + 滞空时仰头
