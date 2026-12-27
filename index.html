@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>决胜一脚 · 3D 射门</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    color: #22314d;
+    background: linear-gradient(180deg, #cfe6fb 0%, #e6f3ff 46%, #f6fbff 100%);
+    user-select: none;
+  }
+  body { display: flex; justify-content: center; }
+
+  #game {
+    position: relative;
+    width: 100%;
+    max-width: 560px;
+    height: 100%;
+    overflow: hidden;
+    background:
+      radial-gradient(120% 60% at 50% 0%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 62%),
+      linear-gradient(180deg, #cbe4fb 0%, #e4f2ff 42%, #f4faff 100%);
+  }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  /* ---------- 顶部数据 ---------- */
+  .hud-top {
+    position: absolute; top: 12px; left: 12px; right: 12px;
+    display: flex; gap: 8px; z-index: 3;
+  }
+  .panel {
+    flex: 1;
+    padding: 7px 6px 8px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.88);
+    box-shadow: 0 6px 18px rgba(58, 96, 150, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    text-align: center;
+    backdrop-filter: blur(6px);
+  }
+  .panel .label { font-size: 12px; color: #6f86a6; font-weight: 600; }
+  .panel .value { font-size: 24px; font-weight: 800; line-height: 1.15; color: #22314d; }
+  .panel .value .unit { font-size: 12px; font-weight: 700; color: #6f86a6; margin-left: 2px; }
+  .panel .value-gold { color: #ff8c1a; }
+  .panel.is-bump { animation: bump 0.28s ease-out; }
+  @keyframes bump { 0% { transform: scale(1); } 45% { transform: scale(1.08); } 100% { transform: scale(1); } }
+
+  /* ---------- 关卡 / 目标 / 连进胶囊 ---------- */
+  .chips {
+    position: absolute; top: 92px; left: 0; right: 0;
+    display: flex; justify-content: center; gap: 8px; z-index: 3;
+    pointer-events: none;
+  }
+  .chip {
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 4px 14px rgba(58, 96, 150, 0.12);
+    font-size: 13px; font-weight: 700; color: #2f4a72;
+    white-space: nowrap;
+  }
+  .chip.is-hot { background: linear-gradient(180deg, #ffcb45, #ff9f1c); color: #40260a; }
+  .chip[hidden] { display: none; }
+
+  /* ---------- 右侧按钮 ---------- */
+  .icon-col {
+    position: absolute; right: 12px; top: 40%; z-index: 3;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .icon-btn {
+    width: 44px; height: 44px;
+    display: grid; place-items: center;
+    border: 0; border-radius: 50%;
+    background: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 6px 16px rgba(58, 96, 150, 0.16);
+    color: #2f4a72;
+  }
+  .icon-btn[hidden] { display: none; }
+  .icon-btn svg { width: 22px; height: 22px; }
+  .icon-btn:active { transform: scale(0.94); }
+  .icon-btn .icon-muted { display: none; }
+  .icon-btn.is-muted .icon-sound { display: none; }
+  .icon-btn.is-muted .icon-muted { display: block; }
+
+  /* ---------- 力度条 ---------- */
+  .power {
+    position: absolute; left: 16px; bottom: 176px;
+    width: 14px; height: 150px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.62);
+    box-shadow: inset 0 1px 3px rgba(58, 96, 150, 0.16);
+    overflow: hidden; z-index: 3;
+  }
+  .power-fill {
+    position: absolute; left: 0; bottom: 0; width: 100%; height: 0;
+    border-radius: 8px;
+    background: linear-gradient(180deg, #ffcb45, #ff7a1a);
+  }
+
+  /* ---------- 底部提示 ---------- */
+  .hint {
+    position: absolute; left: 50%; bottom: 205px; transform: translateX(-50%);
+    max-width: 88%;
+    padding: 9px 16px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 6px 18px rgba(58, 96, 150, 0.14);
+    font-size: 13px; font-weight: 600; color: #3c5a86;
+    text-align: center; z-index: 3;
+    transition: opacity 0.2s;
+    pointer-events: none;
+  }
+  .hint.is-hot { background: linear-gradient(180deg, #ffe9a8, #ffd166); color: #6b3d00; }
+
+  /* ---------- 浮动得分 ---------- */
+  .pop-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+  .pop {
+    position: absolute;
+    font-size: 26px; font-weight: 800; line-height: 1;
+    color: #1f9d63;
+    text-shadow: 0 0 10px #fff, 0 2px 8px rgba(255, 255, 255, 0.95);
+    transform: translate(-50%, -50%);
+    animation: popUp 0.78s ease-out forwards;
+  }
+  .pop.is-gold { color: #e07a00; font-size: 31px; }
+  @keyframes popUp {
+    0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
+    18%  { opacity: 1; transform: translate(-50%, -58%) scale(1.14); }
+    62%  { opacity: 1; transform: translate(-50%, -80%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -114%) scale(0.92); }
+  }
+
+  /* ---------- 浮层通用（关卡 / 结算 / 排行） ---------- */
+  .diff {
+    position: absolute; inset: 0; z-index: 6;
+    display: flex; align-items: center; justify-content: center;
+    padding: 18px;
+    background: rgba(28, 56, 96, 0.26);
+    backdrop-filter: blur(2px);
+  }
+  .diff.is-hidden { display: none; }
+  .diff-card {
+    width: 100%; max-width: 366px;
+    max-height: calc(100vh - 36px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 16px 16px 11px;
+    border: 1px solid rgba(31, 64, 120, 0.1);
+    border-radius: 22px;
+    background: #ffffff;
+    color: #1d2b45;
+    box-shadow: 0 18px 40px rgba(23, 51, 94, 0.22);
+    text-align: center;
+  }
+  .diff-head { font-size: 19px; font-weight: 800; color: #16233c; }
+  .diff-sub { margin: 6px 0 4px; font-size: 12px; line-height: 1.5; color: #5c6f8c; }
+  .diff-stats { margin-top: 8px; font-size: 12px; font-weight: 700; color: #c47a00; }
+  .diff-stats.is-hidden { display: none; }
+  .diff-result {
+    margin: 9px 0 0;
+    font-size: 12.5px; font-weight: 700; line-height: 1.5;
+    color: #c47a00;
+  }
+  .diff-result.is-hidden { display: none; }
+
+  .lv-progress { height: 6px; margin: 8px 2px 0; border-radius: 4px; background: rgba(31, 64, 120, 0.1); overflow: hidden; }
+  .lv-progress i { display: block; height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, #ff9f1c, #ffd54a); transition: width .3s ease-out; }
+
+  .level-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 7px; margin-top: 10px;
+  }
+  .level-grid[hidden] { display: none; }
+  .level-cell {
+    position: relative;
+    padding: 7px 2px 6px;
+    border: 1px solid rgba(31, 64, 120, 0.1);
+    border-radius: 12px;
+    background: #f3f7fe;
+    color: #1d2b45;
+    font-family: inherit;
+  }
+  .level-cell:active { background: #e6eefb; }
+  .level-cell .lv-no { display: block; font-size: 15px; font-weight: 800; line-height: 1.2; }
+  .level-cell .lv-sub { display: block; margin-top: 1px; font-size: 9.5px; line-height: 1.3; color: #6b7f9e; }
+  .level-cell.is-cleared { border-color: rgba(16, 155, 108, 0.45); background: #e8fbf3; }
+  .level-cell.is-cleared .lv-no { color: #0e9b6c; }
+  .level-cell.is-next { border-color: #ff9f1c; background: #fff3e0; box-shadow: 0 3px 10px rgba(255, 159, 28, 0.18); }
+  .level-cell.is-locked { opacity: 0.62; }
+  .level-cell.is-locked .lv-no { color: #8fa1bb; }
+
+  .result-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .result-actions[hidden] { display: none; }
+  .act-btn {
+    flex: 1 1 44%;
+    padding: 11px 6px;
+    border: 1px solid rgba(31, 64, 120, 0.12);
+    border-radius: 14px;
+    background: #eef3fc;
+    color: #22314d;
+    font-family: inherit; font-size: 13.5px; font-weight: 700;
+  }
+  .act-btn[hidden] { display: none; }
+  .act-btn.is-primary {
+    background: linear-gradient(180deg, #ffcb45, #ff9f1c);
+    color: #40260a; border-color: transparent;
+    box-shadow: 0 4px 12px rgba(255, 159, 28, 0.28);
+  }
+  .act-btn.is-note {
+    background: linear-gradient(180deg, #ff6a80, #f5334d);
+    color: #fff; border-color: transparent;
+    box-shadow: 0 4px 12px rgba(245, 51, 77, 0.24);
+  }
+  .act-btn.is-note[disabled] { opacity: .68; }
+  .act-btn:active { opacity: 0.85; }
+
+  .follow-card {
+    display: flex; align-items: center; gap: 10px;
+    margin-top: 10px; padding: 11px 12px;
+    border: 1px solid rgba(255, 176, 32, 0.35);
+    border-radius: 16px;
+    background:
+      radial-gradient(120% 140% at 0% 0%, rgba(255, 196, 84, 0.28), rgba(255, 196, 84, 0) 62%),
+      linear-gradient(135deg, #fffdf6, #fff4e2);
+    box-shadow: 0 6px 16px rgba(200, 150, 40, 0.14);
+    text-align: left;
+  }
+  .follow-card.is-hidden { display: none; }
+  .fc-avatar { flex: none; width: 42px; height: 42px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255, 176, 32, 0.45), 0 4px 12px rgba(120, 90, 20, 0.18); }
+  .fc-avatar svg { display: block; width: 100%; height: 100%; border-radius: 50%; }
+  .fc-body { flex: 1; min-width: 0; }
+  .fc-title { font-size: 12.5px; font-weight: 800; line-height: 1.35; color: #a86500; letter-spacing: .2px; }
+  .fc-text { margin-top: 2px; font-size: 11px; line-height: 1.5; color: #6b7c96; }
+  .fc-btn {
+    flex: none; min-width: 62px; padding: 8px 12px;
+    border: 0; border-radius: 999px;
+    background: linear-gradient(180deg, #ffcb45, #ff9f1c);
+    color: #40260a;
+    font-family: inherit; font-size: 12.5px; font-weight: 800; letter-spacing: .3px;
+    box-shadow: 0 3px 10px rgba(255, 159, 28, 0.35);
+  }
+  .fc-btn:active { transform: translateY(1px); opacity: .92; }
+
+  .reward-btn {
+    width: 100%; margin-top: 8px; padding: 9px;
+    border: 1px solid rgba(255, 176, 32, 0.5);
+    border-radius: 12px;
+    background: #fff7e3; color: #a86600;
+    font-family: inherit; font-size: 13px; font-weight: 700;
+  }
+  .reward-btn[hidden] { display: none; }
+
+  .rank-entry {
+    width: 100%; margin-top: 8px; padding: 9px;
+    border: 1px solid rgba(70, 140, 230, 0.35);
+    border-radius: 12px;
+    background: #eef6ff; color: #1666c0;
+    font-family: inherit; font-size: 13px; font-weight: 700;
+  }
+  .rank-entry[hidden] { display: none; }
+
+  .rank-tabs { display: flex; gap: 8px; margin-top: 10px; }
+  .rank-tab {
+    flex: 1; padding: 8px;
+    border: 1px solid rgba(31, 64, 120, 0.12);
+    border-radius: 12px;
+    background: #f2f6fd; color: #33456a;
+    font-family: inherit; font-size: 13px;
+  }
+  .rank-tab.is-active { border-color: #ff9f1c; background: #fff1de; color: #a86500; font-weight: 700; }
+  .rank-mine {
+    margin-top: 10px; padding: 9px 12px;
+    border: 1px solid rgba(255, 176, 32, 0.3);
+    border-radius: 12px;
+    background: #fff5e6; color: #8a5600;
+    font-size: 12.5px; line-height: 1.5; text-align: left;
+  }
+  .rank-list {
+    margin: 10px 0 0; padding: 0; list-style: none;
+    max-height: 40vh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  }
+  .rank-row {
+    display: flex; align-items: center;
+    padding: 7px 6px;
+    border-bottom: 1px solid rgba(31, 64, 120, 0.08);
+    font-size: 13px; text-align: left; color: #22314d;
+  }
+  .rank-row.is-me { border-radius: 8px; background: #fff3e0; }
+  .rank-row .r-no { width: 34px; color: #7b8daa; font-weight: 700; }
+  .rank-row .r-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rank-row .r-score { margin-left: 8px; color: #c47a00; font-weight: 800; }
+  .rank-empty { padding: 16px 0; font-size: 12.5px; color: #6b7f9e; }
+
+  /* ---------- 首屏 / 兜底 ---------- */
+  .stage {
+    position: absolute; inset: 0; z-index: 7;
+    display: grid; place-items: center;
+    background: linear-gradient(180deg, #dceeff, #f6fbff);
+    text-align: center; padding: 24px;
+  }
+  .stage.is-hidden { display: none; }
+  .stage-title { margin: 0 0 8px; font-size: 22px; color: #16233c; }
+  .stage-text { margin: 0; font-size: 14px; color: #6f86a6; }
+  .stage-retry {
+    margin-top: 16px; min-width: 132px; padding: 11px 16px;
+    border: 0; border-radius: 22px;
+    background: linear-gradient(180deg, #ffcb45, #ff9f1c);
+    color: #40260a; font-family: inherit; font-size: 15px; font-weight: 800;
+    box-shadow: 0 6px 16px rgba(255, 159, 28, 0.32);
+  }
+  .stage-retry[hidden] { display: none; }
+
+  @media (max-height: 720px) {
+    .hint { bottom: 140px; font-size: 12.5px; padding: 8px 14px; }
+    .power { bottom: 120px; height: 120px; }
+    .chips { top: 84px; }
+    .diff-card { padding: 13px 13px 9px; }
+    .level-grid { gap: 6px; margin-top: 8px; }
+    .level-cell { padding: 6px 2px 5px; }
+  }
+</style>
+</head>
+<body>
+<main id="game">
+  <canvas id="gameCanvas"></canvas>
+
+  <section class="hud-top" aria-label="数据">
+    <div class="panel" id="scorePanel"><div class="label">得分</div><div class="value" id="score">0</div></div>
+    <div class="panel"><div class="label">剩余时间</div><div class="value"><span id="timer">60</span><span class="unit">秒</span></div></div>
+    <div class="panel"><div class="label">最高分</div><div class="value value-gold" id="highScore">0</div></div>
+  </section>
+
+  <div class="chips">
+    <span class="chip" id="levelChip">第 1 关</span>
+    <span class="chip" id="goalChip">目标 500 分 · 还差 500</span>
+    <span class="chip is-hot" id="comboChip" hidden>连进 0</span>
+  </div>
+
+  <div class="icon-col">
+    <button class="icon-btn" id="soundBtn" type="button" aria-label="声音开关">
+      <svg class="icon-sound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 9v6h3.5L13 19V5L7.5 9H4z" />
+        <path d="M17 8.5a5 5 0 0 1 0 7" />
+        <path d="M19.5 6a8.5 8.5 0 0 1 0 12" />
+      </svg>
+      <svg class="icon-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 9v6h3.5L13 19V5L7.5 9H4z" />
+        <path d="M17 9.5 21.5 14" />
+        <path d="M21.5 9.5 17 14" />
+      </svg>
+    </button>
+    <button class="icon-btn" id="levelsBtn" type="button" aria-label="选关">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.6" />
+        <rect x="14" y="3.5" width="6.5" height="6.5" rx="1.6" />
+        <rect x="3.5" y="14" width="6.5" height="6.5" rx="1.6" />
+        <rect x="14" y="14" width="6.5" height="6.5" rx="1.6" />
+      </svg>
+    </button>
+    <button class="icon-btn" id="rankBtn" type="button" aria-label="排行榜">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M7 4h10v5a5 5 0 0 1-10 0V4z" />
+        <path d="M7 6H4v1a3 3 0 0 0 3 3" />
+        <path d="M17 6h3v1a3 3 0 0 1-3 3" />
+        <path d="M12 14v4" />
+        <path d="M8.5 20h7" />
+      </svg>
+    </button>
+    <button class="icon-btn" id="followBtn" type="button" aria-label="关注作者">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 20s-7-4.4-7-9.3A4.1 4.1 0 0 1 12 7a4.1 4.1 0 0 1 7 3.7c0 4.9-7 9.3-7 9.3z" />
+      </svg>
+    </button>
+    <button class="icon-btn" id="restartBtn" type="button" aria-label="重开本关">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 12a9 9 0 1 0 3-6.7" />
+        <path d="M3 4v5h5" />
+      </svg>
+    </button>
+  </div>
+
+  <div class="power" id="power"><div class="power-fill" id="powerFill"></div></div>
+
+  <div class="hint" id="hint">按住足球向上滑射门 · 滑得越远力量越大 · 死角双倍</div>
+
+  <div class="pop-layer" id="popLayer"></div>
+
+  <section class="diff is-hidden" id="diffOverlay" aria-label="关卡">
+    <div class="diff-card">
+      <div class="diff-head" id="diffHead">决胜一脚 · 20 关挑战</div>
+      <p class="diff-sub" id="diffSub">挑一关开始，限时内射进目标分就算通关</p>
+      <div class="diff-stats" id="diffStats">已通关 0/20 · 总积分 0</div>
+      <div class="lv-progress"><i id="lvProgressFill"></i></div>
+      <div class="diff-result is-hidden" id="diffResult"></div>
+      <div class="level-grid" id="levelGrid"></div>
+      <div class="result-actions" id="mapActions" hidden>
+        <button class="act-btn is-primary" id="closeMapBtn" type="button">继续射门</button>
+      </div>
+      <div class="result-actions" id="resultActions" hidden>
+        <button class="act-btn is-primary" id="nextLevelBtn" type="button">下一关</button>
+        <button class="act-btn" id="retryLevelBtn" type="button">再来一次</button>
+        <button class="act-btn" id="backLevelsBtn" type="button">选关</button>
+        <button class="act-btn is-note" id="noteShareBtn" type="button">分享笔记</button>
+      </div>
+      <div class="follow-card" id="followCard">
+        <div class="fc-avatar" aria-hidden="true">
+          <svg viewBox="0 0 64 64">
+            <defs>
+              <radialGradient id="fcAvaBg" cx="50%" cy="24%" r="76%">
+                <stop offset="0" stop-color="#eafff1" />
+                <stop offset="0.58" stop-color="#bfe9cf" />
+                <stop offset="1" stop-color="#7fd39b" />
+              </radialGradient>
+            </defs>
+            <circle cx="32" cy="32" r="31" fill="url(#fcAvaBg)" />
+            <circle cx="32" cy="32" r="29.6" fill="none" stroke="rgba(255,168,26,0.75)" stroke-width="1.8" />
+            <path d="M14 44h36" stroke="rgba(255,255,255,0.85)" stroke-width="1.6" stroke-linecap="round" />
+            <path d="M20 44V25h24v19" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" />
+            <path d="M26 30h12M26 36h12M32 28v16" stroke="rgba(255,255,255,0.55)" stroke-width="1" />
+            <circle cx="32" cy="18" r="5.4" fill="#ffffff" />
+            <path d="M32 13.2l2.4 1.8-1 2.9h-2.8l-1-2.9z" fill="#22314d" />
+            <path d="M26.8 17.4l-2.2 2M37.2 17.4l2.2 2" stroke="#22314d" stroke-width="1.1" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div class="fc-body">
+          <div class="fc-title" id="followTitle">关注作者 · 新关卡先给你</div>
+          <div class="fc-text" id="followText">20 关全部通关后还有新玩法在写，关注后更新不迷路</div>
+        </div>
+        <button class="fc-btn" id="followCardBtn" type="button">关注</button>
+      </div>
+      <button class="reward-btn" id="rewardBtn" type="button" hidden>请作者喝瓶水 · 赞赏</button>
+      <button class="rank-entry" id="rankEntryBtn" type="button">看看总积分排行榜</button>
+    </div>
+  </section>
+
+  <section class="diff is-hidden" id="rankOverlay" aria-label="排行榜">
+    <div class="diff-card">
+      <div class="diff-head">总积分排行榜</div>
+      <p class="diff-sub" id="rankSub">总积分 = 已通关各关最高分之和</p>
+      <div class="rank-tabs">
+        <button class="rank-tab is-active" type="button" data-period="all">总榜</button>
+        <button class="rank-tab" type="button" data-period="week">本周</button>
+      </div>
+      <div class="rank-mine" id="rankMine">正在读取…</div>
+      <ul class="rank-list" id="rankList"></ul>
+      <div class="result-actions">
+        <button class="act-btn" id="rankCloseBtn" type="button">关闭</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="stage" id="stage">
+    <div>
+      <h1 class="stage-title">决胜一脚</h1>
+      <p class="stage-text" id="stageText" role="status">正在准备 3D 球场，若长时间未就绪请退出后重新打开。</p>
+      <button class="stage-retry" id="stageRetry" type="button" hidden>重试</button>
+    </div>
+  </div>
+</main>
+<script defer src="./three.min.js"></script>
+<script defer src="./app.js"></script>
+</body>
+</html>
