@@ -106,6 +106,7 @@
   var running = false;       // 计时中
   var ended = false;
   var flying = false;
+  var ballFree = false;   // 判定后：球被扑出 / 撞网后继续飞
   var keeperX = 0;
   var dive = 0;
   var bestScore = 0;
@@ -1126,18 +1127,19 @@
   ballShadow.position.set(SPOT.x, 0.02, SPOT.z);
   world.add(ballShadow);
 
-  /* ---- 守门员（分层骨架：肩 / 髋都是轴心，可做下蹲—起跳—侧扑—落地） ---- */
-  var keeper = new THREE.Group();       // 根节点：横向站位 + 腾空高度
-  var keeperLean = new THREE.Group();   // 侧倾轴心放在髋部，扑救是「转体」而不是「整块倒下」
-  var keeperBody = new THREE.Group();   // 躯干：前倾 / 侧摆
+  /* ---- 守门员：多关节骨架（髋 / 腰 / 颈 / 肩肘 / 髋膝），关键帧驱动扑救 ---- */
+  var HIP_Y = 0.86;
+
+  var keeper = new THREE.Group();       // 根：站位 x、贴地
+  var keeperLean = new THREE.Group();   // 髋部转体（侧扑时整个人倒向一边）
+  var kTorso = new THREE.Group();       // 腰椎（躯干前倾 / 扭转）
+  var kHead = new THREE.Group();        // 颈
+  var kArmR, kArmL, kLegR, kLegL;       // 肩 → 肘、髋 → 膝
   world.add(keeper);
   keeper.add(keeperLean);
-  keeperLean.add(keeperBody);
-
-  var kArmL = null, kArmR = null, kLegL = null, kLegR = null, kHeadPivot = null;
-  var HIP_Y = 0.86;
   keeperLean.position.y = HIP_Y;
-  keeperBody.position.y = -HIP_Y;
+  keeperLean.add(kTorso);
+  keeperLean.add(kHead);
 
   (function buildKeeper() {
     var jersey = mat(0xffd23f, { roughness: 0.8 });
@@ -1147,62 +1149,73 @@
     var sock = mat(0xffffff, { roughness: 0.85 });
     var boot = mat(0x2c3b52, { roughness: 0.7 });
 
-    var torso = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.78, 16), jersey);
-    torso.position.y = 1.24;
-    keeperBody.add(torso);
+    // 髋 / 短裤
+    var pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.28, 0.3, 16), shorts);
+    pelvis.position.y = 0.02;
+    kTorso.add(pelvis);
 
-    var shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), jersey);
-    shoulder.position.y = 1.6;
-    shoulder.scale.set(1, 0.58, 0.9);
-    keeperBody.add(shoulder);
+    // 躯干 + 胸
+    var torso = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.3, 0.56, 16), jersey);
+    torso.position.y = 0.44;
+    kTorso.add(torso);
+    var chest = new THREE.Mesh(new THREE.SphereGeometry(0.29, 16, 12), jersey);
+    chest.position.y = 0.72;
+    chest.scale.set(1, 0.62, 0.92);
+    kTorso.add(chest);
 
-    kHeadPivot = new THREE.Group();
-    kHeadPivot.position.y = 1.74;
-    keeperBody.add(kHeadPivot);
+    // 颈 / 头（头挂在 keeperLean 下的独立轴，方便转头看球）
+    kHead.position.y = 0.88;
     var head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 18, 14), skin);
-    head.position.y = 0.16;
-    kHeadPivot.add(head);
+    head.position.y = 0.14;
+    kHead.add(head);
     var hair = new THREE.Mesh(new THREE.SphereGeometry(0.186, 18, 14), mat(0x3b2f27, { roughness: 0.9 }));
-    hair.position.y = 0.22;
+    hair.position.y = 0.2;
     hair.scale.set(1, 0.66, 1);
-    kHeadPivot.add(hair);
+    kHead.add(hair);
+    var neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.12, 10), skin);
+    neck.position.y = 0.0;
+    kHead.add(neck);
 
-    var waist = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.28, 0.34, 16), shorts);
-    waist.position.y = 0.82;
-    keeperBody.add(waist);
-
-    // 手臂：肩轴 + 单段手臂 + 手套
+    // 手臂：肩轴 → 大臂 → 肘轴 → 小臂 → 手套
     function buildArm(side) {
-      var pivot = new THREE.Group();
-      pivot.position.set(side * 0.3, 1.5, 0.02);
-      keeperBody.add(pivot);
-      var arm = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.076, 0.76, 12), jersey);
-      arm.position.y = -0.38;
-      pivot.add(arm);
-      var g = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), glove);
-      g.position.y = -0.8;
-      pivot.add(g);
-      pivot.rotation.z = side * 0.62;
-      return pivot;
+      var shoulder = new THREE.Group();
+      shoulder.position.set(side * 0.3, 0.7, 0.02);
+      kTorso.add(shoulder);
+      var upper = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.08, 0.34, 12), jersey);
+      upper.position.y = -0.17;
+      shoulder.add(upper);
+      var elbow = new THREE.Group();
+      elbow.position.y = -0.34;
+      shoulder.add(elbow);
+      var fore = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.07, 0.32, 12), skin);
+      fore.position.y = -0.16;
+      elbow.add(fore);
+      var g = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 10), glove);
+      g.position.y = -0.34;
+      elbow.add(g);
+      return { shoulder: shoulder, elbow: elbow };
     }
     kArmR = buildArm(1);
     kArmL = buildArm(-1);
 
-    // 腿：髋轴 + 大腿 + 球袜 + 球鞋
+    // 腿：髋轴 → 大腿 → 膝轴 → 小腿/球袜 → 球鞋
     function buildLeg(side) {
-      var pivot = new THREE.Group();
-      pivot.position.set(side * 0.15, HIP_Y, 0);
-      keeperBody.add(pivot);
-      var thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.095, 0.5, 12), skin);
-      thigh.position.y = -0.25;
-      pivot.add(thigh);
-      var s = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.095, 0.3, 12), sock);
-      s.position.y = -0.63;
-      pivot.add(s);
+      var hip = new THREE.Group();
+      hip.position.set(side * 0.15, 0, 0);
+      keeperLean.add(hip);
+      var thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.095, 0.42, 12), skin);
+      thigh.position.y = -0.21;
+      hip.add(thigh);
+      var knee = new THREE.Group();
+      knee.position.y = -0.42;
+      hip.add(knee);
+      var shin = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.09, 0.34, 12), sock);
+      shin.position.y = -0.17;
+      knee.add(shin);
       var foot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.3), boot);
-      foot.position.set(0, -0.82, 0.06);
-      pivot.add(foot);
-      return pivot;
+      foot.position.set(0, -0.37, 0.07);
+      knee.add(foot);
+      return { hip: hip, knee: knee };
     }
     kLegR = buildLeg(1);
     kLegL = buildLeg(-1);
@@ -1210,73 +1223,128 @@
     keeper.position.set(0, 0, GOAL_Z + 0.5);
   })();
 
-  /* ---- 守门员动作：站位小碎步 / 蓄力下蹲 / 起跳侧扑 / 落地回位 ---- */
-  var keeperAnim = { shotT: 0, ext: 0 };
+  /* ---- 扑救关键帧：p 从 0（站位）到 1（侧倒触地），再倒着播就是起身 ---- */
+  var DIVE_KEYS = [
+    //          髋高     转体    腰前倾  腰侧弯  扭转   右手   左手   右肘   左肘   右髋   右膝   左髋   左膝   头
+    { p: 0.00, hipsY: -0.03, roll: 0.00, bend: 0.13, side: 0.00,  twist: 0.00, aR: 0.88,  aL: -0.88, eR: 0.55, eL: 0.55, hR: -0.06, kR: 0.30, hL: -0.06, kL: 0.30, head: 0.00 },
+    { p: 0.14, hipsY: -0.19, roll: 0.04, bend: 0.34, side: 0.02,  twist: 0.05, aR: 0.45,  aL: -0.45, eR: 1.00, eL: 1.00, hR: -0.40, kR: 1.05, hL: -0.40, kL: 1.05, head: -0.08 },
+    { p: 0.33, hipsY: 0.32,  roll: 0.70, bend: 0.02, side: -0.24, twist: 0.16, aR: 1.95,  aL: 0.75,  eR: 0.10, eL: 0.85, hR: 0.80,  kR: 0.78, hL: -0.55, kL: 0.55, head: 0.18 },
+    { p: 0.52, hipsY: 0.36,  roll: 1.05, bend: 0.00, side: -0.34, twist: 0.20, aR: 2.10,  aL: 1.10,  eR: 0.06, eL: 0.70, hR: 0.45,  kR: 0.52, hL: -0.68, kL: 0.35, head: 0.24 },
+    { p: 0.72, hipsY: 0.02,  roll: 1.30, bend: 0.04, side: -0.22, twist: 0.14, aR: 1.95,  aL: 0.95,  eR: 0.14, eL: 0.55, hR: 0.10,  kR: 0.28, hL: -0.25, kL: 0.70, head: 0.18 },
+    { p: 0.88, hipsY: -0.36, roll: 1.45, bend: 0.08, side: -0.03, twist: 0.10, aR: 1.60,  aL: 0.80,  eR: 0.38, eL: 0.75, hR: 0.05,  kR: 0.70, hL: -0.10, kL: 0.95, head: 0.12 },
+    { p: 1.00, hipsY: -0.56, roll: 1.52, bend: 0.12, side: 0.05,  twist: 0.06, aR: 1.30,  aL: 0.65,  eR: 0.60, eL: 0.95, hR: 0.02,  kR: 0.85, hL: -0.05, kL: 1.05, head: 0.08 }
+  ];
+
+  function smoothstep(u) { return u * u * (3 - 2 * u); }
+
+  function sampleDive(p) {
+    var last = DIVE_KEYS.length - 1;
+    if (p <= 0) return DIVE_KEYS[0];
+    if (p >= 1) return DIVE_KEYS[last];
+    for (var i = 0; i < last; i += 1) {
+      var a = DIVE_KEYS[i];
+      var b = DIVE_KEYS[i + 1];
+      if (p <= b.p) {
+        var u = smoothstep((p - a.p) / (b.p - a.p));
+        var out = {};
+        for (var key in a) {
+          if (!Object.prototype.hasOwnProperty.call(a, key) || key === 'p') continue;
+          out[key] = a[key] + (b[key] - a[key]) * u;
+        }
+        return out;
+      }
+    }
+    return DIVE_KEYS[last];
+  }
+
+  var keeperAnim = { shotT: 0, p: 0, hold: 0, dir: 0, dust: false };
+  var keeperFreeze = false;   // 调试用：把扑救进度钉在某个值上逐帧查看
 
   function updateKeeper(dt, now) {
     var lvMeta = levelMeta(level);
     var t = now / 1000;
 
-    if (flying) {
+    if (keeperFreeze) {
+      keeperX = lvMeta.keeperAmp * Math.sin(t * lvMeta.keeperSpeed);
+    } else if (flying) {
       keeperAnim.shotT += dt;
-      keeperX += dive * dt * lvMeta.dive;
+      var u = Math.min(1, keeperAnim.shotT / 0.9);
+      keeperAnim.p = 1 - Math.pow(1 - u, 2.1);   // 起跳快、滞空慢，看起来有重量
+      keeperAnim.hold = 0.18;
+      if (dive !== 0) keeperAnim.dir = dive;
+      // 先愣 0.1 秒再爆发式蹬地横移，比匀速平移像人
+      var react = Math.max(0, Math.min(1, (keeperAnim.shotT - 0.08) / 0.16));
+      keeperX += dive * dt * lvMeta.dive * react * 1.35;
+      // 落地后顺势滑一小段
+      if (keeperAnim.p > 0.86) keeperX += dive * dt * 1.1;
     } else {
       keeperAnim.shotT = 0;
       keeperX = lvMeta.keeperAmp * Math.sin(t * lvMeta.keeperSpeed);
+      if (keeperAnim.hold > 0) keeperAnim.hold -= dt;
+      else keeperAnim.p = Math.max(0, keeperAnim.p - dt / 0.42);
     }
     keeperX = Math.max(-2.05, Math.min(2.05, keeperX));
-
-    var st = keeperAnim.shotT;
-    // 下蹲（起手蓄力）：0.16 秒内从 1 衰减到 0
-    var crouch = flying ? Math.max(0, 1 - st / 0.16) : 0;
-    // 伸展权重：射击后 0.06~0.26 秒快速抬起，落地后缓慢收回
-    var targetExt = flying ? Math.min(1, Math.max(0, (st - 0.06) / 0.2)) : 0;
-    keeperAnim.ext += (targetExt - keeperAnim.ext) * Math.min(1, dt * (targetExt > keeperAnim.ext ? 18 : 7));
-    var ext = keeperAnim.ext;
-    // 腾空弧线
-    var jump = flying ? Math.sin(Math.min(1, st / 0.62) * Math.PI) : 0;
-
     keeper.position.x = keeperX;
-    keeper.position.y = crouch * -0.12 + jump * 0.24;
 
-    // 转体侧扑：绕髋部转动，扑向哪边就压向哪边（dive=+1 表示向 +x）
-    var leanTarget = -dive * ext * 0.86;
-    keeperLean.rotation.z += (leanTarget - keeperLean.rotation.z) * Math.min(1, dt * 20);
-    // 起手时身体前倾，站定时有轻微摆动
-    keeperBody.rotation.x += ((crouch * 0.22 + ext * 0.12) - keeperBody.rotation.x) * Math.min(1, dt * 16);
-    keeperBody.rotation.z = Math.sin(t * lvMeta.keeperSpeed) * (1 - ext) * 0.05;
+    var p = keeperAnim.p;
+    var kf = sampleDive(p);
 
-    // 手臂：扑救方向的主动手伸直，另一只手收到身前
-    var sway = Math.sin(t * 2.2) * (1 - ext) * 0.07;   // 站定时手臂轻晃
-    var lead = 0.62 + ext * 0.78 + sway;
-    var trail = 0.62 - ext * 0.3 + sway;
-    var armRz = dive >= 0 ? lead : trail;
-    var armLz = dive >= 0 ? -trail : -lead;
-    kArmR.rotation.z += (armRz - kArmR.rotation.z) * Math.min(1, dt * 18);
-    kArmL.rotation.z += (armLz - kArmL.rotation.z) * Math.min(1, dt * 18);
-    var armX = -0.1 - ext * 0.32;
-    kArmR.rotation.x += (armX - kArmR.rotation.x) * Math.min(1, dt * 14);
-    kArmL.rotation.x += (armX - kArmL.rotation.x) * Math.min(1, dt * 14);
+    // 落地扬尘：每次扑救只放一次
+    if (p > 0.9 && !keeperAnim.dust) {
+      keeperAnim.dust = true;
+      spawnDust(keeperX, keeper.position.z);
+    }
+    if (p < 0.2) keeperAnim.dust = false;
+    // 直塞中路时给一个朝向球的小幅侧倾，不至于站着不动
+    var dir = keeperAnim.dir !== 0 ? keeperAnim.dir : (ball.position.x >= 0 ? 0.45 : -0.45);
+    var ready = Math.max(0, 1 - p * 3.2);   // 站位权重：只有接近 p=0 时才加碎步/呼吸
 
-    // 腿：起跳收腿、落地蹬开支撑，左右错开一点避免同手同脚
-    var legBend = -0.07 + ext * -0.62 + crouch * 0.55;   // 常态微屈膝，看起来不僵
-    kLegR.rotation.x += ((legBend + 0.14) - kLegR.rotation.x) * Math.min(1, dt * 15);
-    kLegL.rotation.x += ((legBend - 0.14) - kLegL.rotation.x) * Math.min(1, dt * 15);
-    var legSplay = dive * ext * -0.24;
-    kLegR.rotation.z += (legSplay - kLegR.rotation.z) * Math.min(1, dt * 12);
-    kLegL.rotation.z += (legSplay - kLegL.rotation.z) * Math.min(1, dt * 12);
+    // 髋部转体 + 上升/下沉
+    keeperLean.rotation.z = -dir * kf.roll;
+    keeperLean.position.y = HIP_Y + kf.hipsY + Math.abs(Math.sin(t * 2.4)) * 0.016 * ready;
+    keeperLean.rotation.y = Math.sin(t * lvMeta.keeperSpeed * 0.9) * 0.12 * ready;
 
-    // 头盯着球
-    var look = Math.max(-0.55, Math.min(0.55, (ball.position.x - keeperX) * 0.2));
-    kHeadPivot.rotation.y += (look - kHeadPivot.rotation.y) * Math.min(1, dt * 8);
-    kHeadPivot.rotation.x = Math.sin(t * 1.6) * 0.03 * (1 - ext);
+    // 躯干
+    kTorso.rotation.x = kf.bend;
+    kTorso.rotation.y = dir * kf.twist;
+    kTorso.rotation.z = dir * kf.side + Math.sin(t * lvMeta.keeperSpeed) * 0.06 * ready;
 
-    // 站位：左右挪步时脚跟微抬
-    var step = Math.sin(t * 6.0);
-    var liftR = flying ? 0 : Math.max(0, step) * 0.035;
-    var liftL = flying ? 0 : Math.max(0, -step) * 0.035;
-    kLegR.position.y += ((HIP_Y + liftR) - kLegR.position.y) * Math.min(1, dt * 14);
-    kLegL.position.y += ((HIP_Y + liftL) - kLegL.position.y) * Math.min(1, dt * 14);
+    // 手臂：关键帧按「向右扑」写好，向左扑时整体镜像（站位时是对称张开的）
+    var sway = Math.sin(t * 2.2) * 0.06 * ready;
+    var armRz = dir >= 0 ? kf.aR : -kf.aL;
+    var armLz = dir >= 0 ? kf.aL : -kf.aR;
+    var elbR = dir >= 0 ? kf.eR : kf.eL;
+    var elbL = dir >= 0 ? kf.eL : kf.eR;
+    kArmR.shoulder.rotation.z = armRz + sway;
+    kArmL.shoulder.rotation.z = armLz + sway;
+    kArmR.shoulder.rotation.x = -0.12;
+    kArmL.shoulder.rotation.x = -0.12;
+    kArmR.elbow.rotation.z = -dir * elbR;
+    kArmL.elbow.rotation.z = -dir * elbL;
+
+    // 腿：起跳收腿、滞空后伸、落地屈膝吸收
+    kLegR.hip.rotation.x = kf.hR;
+    kLegR.knee.rotation.x = kf.kR;
+    kLegL.hip.rotation.x = kf.hL;
+    kLegL.knee.rotation.x = kf.kL;
+    kLegR.hip.rotation.z = -dir * 0.06 * p;
+    kLegL.hip.rotation.z = -dir * 0.06 * p;
+
+    // 站定时的小碎步
+    if (ready > 0.35) {
+      var step = Math.sin(t * 6.0);
+      kLegR.knee.position.y = -0.42 + Math.max(0, step) * 0.02;
+      kLegL.knee.position.y = -0.42 + Math.max(0, -step) * 0.02;
+    } else {
+      kLegR.knee.position.y = -0.42;
+      kLegL.knee.position.y = -0.42;
+    }
+
+    // 头：盯球 + 滞空时仰头
+    var look = Math.max(-0.55, Math.min(0.55, (ball.position.x - keeperX) * 0.2)) * ready;
+    kHead.rotation.y = look;
+    kHead.rotation.x = -kf.head;
+    kHead.rotation.z = dir * kf.roll * 0.35;
   }
 
   /* ---- 轨迹预览点 ---- */
@@ -1307,6 +1375,26 @@
       m.userData.vz = Math.random() * 1.6;
       m.userData.spin = (Math.random() - 0.5) * 10;
       m.userData.life = 1.4 + Math.random() * 0.6;
+      world.add(m);
+      confetti.push(m);
+    }
+  }
+
+  // 落地扬尘：从守门员落点向外扩散、逐渐透明
+  function spawnDust(x, z) {
+    for (var i = 0; i < 9; i += 1) {
+      var m = new THREE.Mesh(
+        confettiGeo,
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false })
+      );
+      m.position.set(x + (Math.random() - 0.5) * 0.7, 0.08 + Math.random() * 0.12, z + (Math.random() - 0.5) * 0.5);
+      m.userData.vx = (Math.random() - 0.5) * 2.2;
+      m.userData.vy = 0.5 + Math.random() * 0.9;
+      m.userData.vz = (Math.random() - 0.5) * 0.7;
+      m.userData.spin = (Math.random() - 0.5) * 4;
+      m.userData.life = 0.5;
+      m.userData.fade = 0.5;
+      m.userData.scale = 0.6;
       world.add(m);
       confetti.push(m);
     }
@@ -1372,7 +1460,9 @@
 
   function resetBall() {
     flying = false;
+    ballFree = false;
     keeperAnim.shotT = 0;
+    keeperAnim.dust = false;
     dive = 0;
     ball.position.set(SPOT.x, SPOT.y, SPOT.z);
     ball.rotation.set(0, 0, 0);
@@ -1744,11 +1834,10 @@
   var last = 0;
   var clockStart = null;
 
-  function tick(now) {
-    requestAnimationFrame(tick);
-    if (!last) last = now;
-    var dt = Math.min(0.034, (now - last) / 1000);
-    last = now;
+  var simNow = 0;
+  var loopPaused = false;   // 调试用：暂停实时循环，改由 __sim 固定步长推进
+
+  function stepWorld(dt, now) {
 
     if (running && !ended) {
       if (clockStart === null) clockStart = now - elapsed * 1000;
@@ -1791,9 +1880,21 @@
         var by = ball.position.y;
         var inGoal = Math.abs(bx) <= POST_X - 0.05 && by <= BAR_Y - 0.05 && by >= 0;
         var saved = Math.abs(bx - keeperX) < lvMeta.saveW && by < 2.12;
-        if (inGoal && !saved) scoreGoal(bx, by);
-        else missShot(saved || inGoal);
+        if (inGoal && !saved) {
+          scoreGoal(bx, by);
+          // 进球：撞网后减速下坠
+          ballVel.set(ballVel.x * 0.3, ballVel.y * 0.15, -3.4);
+        } else {
+          missShot(saved || inGoal);
+          if (saved) {
+            // 被扑出：手掌把球弹出，往侧前方飞走
+            ballVel.set((bx - keeperX) * 5.5 + dive * 2.2, 2.4 + Math.random() * 1.6, 3.6);
+          } else {
+            ballVel.multiplyScalar(0.45);
+          }
+        }
         flying = false;
+        ballFree = true;
         setTimeout(function () {
           if (!ended) { resetBall(); updateHud(); }
         }, 480);
@@ -1802,6 +1903,29 @@
         missShot(false);
         setTimeout(function () { if (!ended) resetBall(); }, 420);
       }
+    }
+
+    // 判定之后的球：撞网 / 被扑出后继续飞一小段，再回到罚球点
+    if (!flying && ballFree) {
+      ball.position.addScaledVector(ballVel, dt);
+      ballVel.y -= 9.8 * dt;
+      ball.rotation.x -= dt * 9;
+      ball.rotation.z += ballVel.x * dt * 0.5;
+      if (ball.position.y < BALL_R) {
+        ball.position.y = BALL_R;
+        ballVel.y *= -0.45;
+        ballVel.x *= 0.72;
+        ballVel.z *= 0.72;
+      }
+      if (ball.position.z < GOAL_Z - 1.0) {
+        ball.position.z = GOAL_Z - 1.0;
+        ballVel.z *= -0.28;
+        ballVel.x *= 0.6;
+      }
+      ballShadow.position.set(ball.position.x, 0.02, Math.max(GOAL_Z - 0.4, ball.position.z));
+      var h2 = Math.max(0, ball.position.y - BALL_R);
+      ballShadow.scale.setScalar(Math.max(0.35, 1 - h2 * 0.12));
+      ballShadow.material.opacity = Math.max(0.12, 0.55 - h2 * 0.1);
     }
 
     // 纸屑
@@ -1814,6 +1938,10 @@
       p.userData.vy -= 6.4 * dt;
       p.rotation.z += p.userData.spin * dt;
       p.rotation.x += p.userData.spin * 0.6 * dt;
+      if (p.userData.fade) {
+        p.material.opacity = Math.max(0, 0.5 * (p.userData.life / p.userData.fade));
+        p.scale.setScalar(1 + (1 - p.userData.life / p.userData.fade) * 2.4);
+      }
       if (p.userData.life <= 0 || p.position.y < 0) {
         world.remove(p);
         confetti.splice(i, 1);
@@ -1822,6 +1950,14 @@
 
     updateHud();
     renderer.render(scene, camera);
+  }
+
+  function tick(now) {
+    requestAnimationFrame(tick);
+    if (!last) last = now;
+    var dt = Math.min(0.034, (now - last) / 1000);
+    last = now;
+    if (!loopPaused) stepWorld(dt, now);
   }
 
   /* -------------------------- 自适应 -------------------------- */
@@ -1856,6 +1992,7 @@
         elapsed: Math.round(elapsed * 10) / 10, running: running, ended: ended,
         flying: flying, keeperX: Math.round(keeperX * 100) / 100, best: bestScore,
         overlay: overlayOpen, panel: lastPanelMode,
+        keeperP: Math.round(keeperAnim.p * 100) / 100, keeperShotT: Math.round(keeperAnim.shotT * 100) / 100,
         cleared: progress.cleared, total: totalPoints(),
         ball: [Math.round(ball.position.x * 100) / 100, Math.round(ball.position.y * 100) / 100, Math.round(ball.position.z * 100) / 100]
       };
@@ -1870,5 +2007,22 @@
     window.__poster = function () { return buildSharePoster().toDataURL('image/jpeg', 0.92); };
     window.__unlockAll = function () { UNLOCK_ALL = true; renderLevelGrid(); };
     window.__setScore = function (value) { score = value; ended = false; finishRound(); };
+    window.__pose = function (value, dir) {
+      keeperFreeze = true;
+      keeperAnim.p = Math.max(0, Math.min(1, value));
+      keeperAnim.dir = dir === undefined ? 1 : dir;
+    };
+    window.__unpose = function () { keeperFreeze = false; keeperAnim.p = 0; keeperAnim.dir = 0; };
+    window.__grab = function () { renderer.render(scene, camera); return canvas.toDataURL('image/png'); };
+    window.__pauseLoop = function (value) { loopPaused = !!value; };
+    window.__sim = function (steps, dt) {
+      var step = dt || 1 / 60;
+      if (!simNow) simNow = performance.now();
+      for (var i = 0; i < (steps || 1); i += 1) {
+        simNow += step * 1000;
+        stepWorld(step, simNow);
+      }
+      return window.__dbg();
+    };
   }
 })();
