@@ -62,3 +62,8 @@ release/        上架素材：icon-1024.png、cover-1080x1440.jpg、封面底�
 - 名称：足球射门3D ｜ 简介：上滑射门，20关限时挑战
 - 类目：休闲玩法；免费；排行榜已开启（含头像昵称授权）；赞赏已开启（谢谢你的喜欢）
 - 预览码：`预览码-足球-v1.0.1.png`（appId `6b30dee9f739ae0015d52b9c`，v1.0.1 含扑救 v5 + 人脸 + 新足球）；历史预览 `预览码-足球-v1.0.1-v5.png`（6b30d129…）、`-v4.png`（6b30ca3c…）
+
+## 仓库
+
+- GitHub：https://github.com/ccxcccx/football-game （默认分支 `main`，含源码、`assets/` 音效、`release/` 图标与封面）
+- 本地 `master` 推送方式：`git push origin master:main`
