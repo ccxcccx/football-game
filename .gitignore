@@ -1,3 +1,6 @@
 .DS_Store
 node_modules/
 *.log
+
+# 抖音互动内容 CLI 本地会话与构建产物
+douyin/.douyin-interact-bridge-cli/

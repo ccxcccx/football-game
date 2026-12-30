@@ -1,0 +1,9 @@
+assets/keeper-model-data.js 内含守门员模型（原始文件 source/keeper.glb）
+
+Title:  Goalkeeper
+Author: Polyfork
+Source: https://polyfork.dev/asset/goalkeeper-10017a
+License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+
+Modifications: 模型数据未改动，仅以 base64 内嵌为 ES 模块；
+运行时整体缩放 1.06x，骨骼摆位与关键帧由本项目代码驱动。

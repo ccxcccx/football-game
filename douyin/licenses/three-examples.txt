@@ -1,0 +1,6 @@
+vendor/three/examples/loaders/GLTFLoader.js
+vendor/three/examples/utils/BufferGeometryUtils.js
+
+Source: three.js r160.1 (https://github.com/mrdoob/three.js/tree/r160.1/examples/jsm)
+License: MIT — 与 vendor/three/build/three.module.js 相同（见 three.txt）
+Modifications: 未改动，仅随包内 three.module.js 一起以 ES 模块方式引入。
